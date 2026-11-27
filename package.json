@@ -1,0 +1,19 @@
+{
+  "name": "digital-vastuauch",
+  "version": "1.0.0",
+  "description": "Smart Modeler & 2D/3D Vastu Architectural Planner",
+  "scripts": {
+    "dev": "node ../server.js",
+    "start": "node ../server.js",
+    "serve": "npx serve ."
+  },
+  "keywords": [
+    "vastu",
+    "architecture",
+    "floorplan",
+    "3d",
+    "threejs"
+  ],
+  "author": "",
+  "license": "ISC"
+}
