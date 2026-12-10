@@ -1,0 +1,11 @@
+# Dependencies & OS files
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+
+# Large downloaded asset pack archives (already extracted into assets/)
+*.zip
+
+# Exceeds GitHub's 100 MB single-file limit without Git LFS
+digital vastuauch/assets/models/daycare/MOT019_talking-tube-handset-set.glb

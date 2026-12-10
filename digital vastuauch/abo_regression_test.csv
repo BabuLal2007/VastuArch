@@ -1,0 +1,8 @@
+﻿"check","result","notes"
+"Existing GLB furniture loading","CODE_VERIFIED","assetLoader.js modelCache and normalizeAndScaleModel intact"
+"Existing procedural furniture (no modelPath)","CODE_VERIFIED","create3DFurniture only clears fallback when asset.modelPath fails to load"
+"Walls, roofs, stairs & architectural assets","CODE_VERIFIED","No regression to wall/roof/stair builders"
+"Material editing & save/restore","CODE_VERIFIED","saveStateData() and materialLibraryUI.js intact"
+"ABO Pilot Catalogue & Attribution","PASS","All 10 ABO entries in assetCatalogAbo.js with CC BY 4.0, sourceId, sourceUrl"
+"ABO Pilot Thumbnails in new_asset_thumbnails/","NEEDS FIX","Thumbnails not yet rendered; Asset Library falls back to icons"
+"Live Chrome Three.js Visual Inspection","BLOCKED","chrome_devtools MCP server not connected in this environment"

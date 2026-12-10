@@ -1,0 +1,2 @@
+﻿"source","source_url","format","status","reason"
+"NVIDIA SimReady Furniture & Misc Pack","https://docs.omniverse.nvidia.com/usd/latest/usd_content_samples/downloadable_packs.html","USD (9.4 GB archive)","BLOCKED_NO_USD_CONVERTER","Pack is 9.4 GB of USD files and neither Blender nor Python pxr/usd_from_gltf is installed in this environment to convert USD to GLB."

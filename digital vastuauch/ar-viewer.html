@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Vastu Arc — Mobile AR &amp; 3D House Viewer (1:1 Scale)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+    <style>
+        html, body { height: 100%; margin: 0; overflow: hidden; background: #0f172a; }
+        model-viewer { width: 100%; height: 100%; background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%); }
+    </style>
+</head>
+<body class="flex flex-col text-white">
+    <header class="px-4 py-2.5 bg-slate-900/95 border-b border-slate-700 flex items-center justify-between gap-2 z-20 shrink-0">
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center"><i class="fa-solid fa-vr-cardboard"></i></div>
+            <div>
+                <h1 id="viewer-title" class="text-sm font-bold leading-tight">Vastu Arc AR Viewer</h1>
+                <p id="viewer-scale-info" class="text-[11px] text-emerald-400 font-semibold">1:1 Real-World Scale (Meters)</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <button type="button" id="btn-ar-scale-mode" onclick="toggleARScaleMode()" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 rounded-lg text-xs font-bold cursor-pointer" title="Toggle between Resizable Tabletop/Room Fit and 1:1 Life-Size">
+                <i class="fa-solid fa-up-right-and-down-left-from-center mr-1"></i> Scale: Auto
+            </button>
+            <label class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-xs font-bold cursor-pointer">
+                <i class="fa-solid fa-folder-open mr-1"></i> Load GLB / USDZ
+                <input type="file" id="local-ar-file" accept=".glb,.usdz" class="hidden">
+            </label>
+            <button type="button" id="btn-reset-ar" onclick="resetARView()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-xs font-bold cursor-pointer">
+                <i class="fa-solid fa-rotate-left mr-1"></i> Reset
+            </button>
+        </div>
+    </header>
+
+    <main class="relative flex-1 min-h-0">
+        <model-viewer
+            id="vastu-mv"
+            ar
+            ar-modes="webxr scene-viewer quick-look"
+            ar-placement="floor"
+            ar-scale="auto"
+            camera-controls
+            touch-action="pan-y"
+            shadow-intensity="0.5"
+            exposure="1.0"
+            alt="Vastu Arc 3D House Model">
+            <button slot="ar-button" class="absolute bottom-6 left-1/2 -translate-x-1/2 px-5 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full font-bold text-sm shadow-2xl flex items-center gap-2 cursor-pointer border border-indigo-400">
+                <i class="fa-solid fa-cube"></i> Detect Floor &amp; Place in AR
+            </button>
+        </model-viewer>
+
+        <div id="ar-empty-state" class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-900/90 z-10">
+            <i class="fa-solid fa-house-chimney text-4xl text-indigo-400 mb-3"></i>
+            <h2 class="text-base font-bold mb-1">No AR Model Loaded</h2>
+            <p class="text-xs text-slate-300 max-w-md mb-4">Launch this viewer from Vastu Arc's <b>AR / VR Export Studio</b>, pass a hosted <code>?model=https://.../house.glb</code> URL, or load an exported <code>.glb</code> / <code>.usdz</code> file below.</p>
+            <label class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 rounded-xl text-xs font-bold cursor-pointer">
+                <i class="fa-solid fa-upload mr-1.5"></i> Choose .GLB or .USDZ File
+                <input type="file" id="local-ar-file-2" accept=".glb,.usdz" class="hidden">
+            </label>
+        </div>
+    </main>
+
+    <footer class="px-4 py-2 bg-slate-900/95 border-t border-slate-800 text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <span>Android: WebXR / Scene Viewer (.glb) · iOS: AR Quick Look (.usdz)</span>
+        <span id="ar-compat-badge" class="text-indigo-300 font-semibold">Checking device AR support...</span>
+    </footer>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const mv = document.getElementById('vastu-mv');
+        const emptyState = document.getElementById('ar-empty-state');
+        const titleEl = document.getElementById('viewer-title');
+        const scaleEl = document.getElementById('viewer-scale-info');
+        const compatEl = document.getElementById('ar-compat-badge');
+
+        const modelUrl = params.get('model') || params.get('blob');
+        const usdzUrl = params.get('usdz');
+        const projName = params.get('name');
+        if (projName) titleEl.textContent = `${projName} — AR Viewer`;
+
+        try {
+            const stats = JSON.parse(sessionStorage.getItem('vastu_ar_preview_stats') || 'null');
+            if (stats && stats.widthM) {
+                scaleEl.textContent = `1:1 Scale: ${stats.widthM}m × ${stats.depthM}m × ${stats.heightM}m`;
+            }
+        } catch (e) {}
+
+        if (modelUrl) {
+            mv.setAttribute('src', modelUrl);
+            if (usdzUrl) mv.setAttribute('ios-src', usdzUrl);
+        } else {
+            emptyState.classList.remove('hidden');
+        }
+
+        function handleFile(e) {
+            const f = e.target.files && e.target.files[0];
+            if (!f) return;
+            const url = URL.createObjectURL(f);
+            if (/\.usdz$/i.test(f.name)) {
+                mv.setAttribute('ios-src', url);
+                if (!mv.getAttribute('src')) mv.setAttribute('src', url);
+            } else {
+                mv.setAttribute('src', url);
+            }
+            emptyState.classList.add('hidden');
+            titleEl.textContent = f.name;
+        }
+        document.getElementById('local-ar-file').addEventListener('change', handleFile);
+        document.getElementById('local-ar-file-2').addEventListener('change', handleFile);
+
+        function resetARView() {
+            if (mv && typeof mv.resetTurntableRotation === 'function') mv.resetTurntableRotation();
+            if (mv) mv.cameraOrbit = '0deg 75deg 105%';
+        }
+
+        function toggleARScaleMode() {
+            if (!mv) return;
+            const btn = document.getElementById('btn-ar-scale-mode');
+            const cur = mv.getAttribute('ar-scale') || 'auto';
+            const next = cur === 'fixed' ? 'auto' : 'fixed';
+            mv.setAttribute('ar-scale', next);
+            if (btn) {
+                btn.innerHTML = next === 'fixed'
+                    ? '<i class="fa-solid fa-ruler-combined mr-1"></i> Scale: 1:1 Fixed'
+                    : '<i class="fa-solid fa-up-right-and-down-left-from-center mr-1"></i> Scale: Auto';
+            }
+        }
+
+        (async () => {
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+            const isAndroid = /Android/.test(navigator.userAgent);
+            let xrAR = false;
+            if (navigator.xr) {
+                try { xrAR = await navigator.xr.isSessionSupported('immersive-ar'); } catch (e) {}
+            }
+            if (xrAR) compatEl.textContent = 'WebXR AR Ready';
+            else if (isIOS) compatEl.textContent = 'iOS AR Quick Look Ready';
+            else if (isAndroid) compatEl.textContent = 'Android Scene Viewer Ready';
+            else compatEl.textContent = 'Desktop 3D Preview (Scan QR on Mobile for AR)';
+        })();
+    </script>
+</body>
+</html>
