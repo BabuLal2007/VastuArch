@@ -2,8 +2,14 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0b1219">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Vastu Arch">
     <title>Smart 3D Home Modeler & Vastu Designer</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050A0E'/%3E%3Cpath d='M10 26H19L29 43L26 48L14 29H10Z' fill='%23F2F5F7'/%3E%3Cpath d='M19 29L36 14L55 40H48L36 22L24 32Z' fill='%23F2F5F7'/%3E%3Cpath d='M25 49C32 32 45 24 58 31C46 27 34 36 28 52Z' fill='%2308D5E8'/%3E%3C/svg%3E">
     <script>
         (function () {
@@ -464,16 +470,19 @@
                 </div>
                 <div class="hidden lg:block text-xs font-semibold text-gray-500">Architectural Workspace Dashboard</div>
 
-                <div class="flex items-center gap-2 sm:gap-2.5">
-                    <button type="button" id="home-theme-toggle" onclick="toggleAppTheme()" class="px-3 py-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-xs" title="Switch Light / Dark Mode">
-                        <i class="fa-solid fa-moon text-indigo-600"></i><span>Dark</span>
+                <div class="flex items-center gap-1.5 sm:gap-2.5 flex-wrap justify-end">
+                    <button type="button" id="btn-pwa-install" onclick="triggerPWAInstall()" class="hidden px-2.5 py-2 bg-cyan-500 hover:bg-cyan-400 text-[#050A0E] rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer shadow-xs" title="Install Vastu Arch App">
+                        <i class="fa-solid fa-download"></i><span class="hidden sm:inline">Install</span>
                     </button>
-                    <label class="px-3 py-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-xs">
+                    <button type="button" id="home-theme-toggle" onclick="toggleAppTheme()" class="px-2.5 sm:px-3 py-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-xs" title="Switch Light / Dark Mode">
+                        <i class="fa-solid fa-moon text-indigo-600"></i><span class="hidden sm:inline">Dark</span>
+                    </button>
+                    <label class="px-2.5 sm:px-3 py-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-xs">
                         <i class="fa-solid fa-file-import text-blue-600"></i> <span class="hidden sm:inline">Open JSON File</span>
                         <input type="file" accept=".json" onchange="loadProjectJSON(event)" class="hidden">
                     </label>
-                    <button type="button" onclick="createNewProject()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-md shadow-blue-500/20 cursor-pointer">
-                        <i class="fa-solid fa-plus"></i> <span>Start New Project</span>
+                    <button type="button" onclick="createNewProject()" class="px-3 sm:px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-md shadow-blue-500/20 cursor-pointer">
+                        <i class="fa-solid fa-plus"></i> <span class="hidden sm:inline">Start New Project</span><span class="sm:hidden">New</span>
                     </button>
 
                     <!-- User Profile Dropdown Trigger -->
@@ -498,6 +507,16 @@
                     </div>
                 </div>
             </header>
+
+            <!-- Mobile/Tablet Dashboard Quick Nav Strip (Desktop uses left sidebar) -->
+            <div class="lg:hidden bg-white border-b border-gray-200 px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+                <button type="button" onclick="switchDashboardNav('home')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold shrink-0 cursor-pointer"><i class="fa-solid fa-house mr-1"></i>Home</button>
+                <button type="button" onclick="switchDashboardNav('projects')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold shrink-0 cursor-pointer"><i class="fa-regular fa-folder-open mr-1"></i>Projects</button>
+                <button type="button" onclick="switchDashboardNav('templates')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold shrink-0 cursor-pointer"><i class="fa-solid fa-table-cells-large mr-1"></i>Templates</button>
+                <button type="button" onclick="switchDashboardNav('assets')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold shrink-0 cursor-pointer"><i class="fa-solid fa-cube mr-1"></i>Assets</button>
+                <button type="button" onclick="switchDashboardNav('settings')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold shrink-0 cursor-pointer"><i class="fa-solid fa-gear mr-1"></i>Settings</button>
+                <button type="button" onclick="switchDashboardNav('help')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold shrink-0 cursor-pointer"><i class="fa-regular fa-circle-question mr-1"></i>Help</button>
+            </div>
 
             <!-- Dashboard Body -->
             <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5 flex-1">
@@ -705,6 +724,9 @@
         </div>
     </div>
 
+    <!-- Mobile/Tablet Drawer Backdrop -->
+    <div id="mobile-drawer-backdrop" onclick="toggleSidebarDrawer(false)" class="hidden fixed inset-0 z-[44] bg-slate-900/50 backdrop-blur-xs lg:hidden"></div>
+
     <!-- Sidebar Control Panel (Workspace) -->
     <div id="workspace-sidebar" class="hidden w-[340px] xl:w-96 bg-white shadow-2xl z-10 flex flex-col h-full border-r border-gray-200 transition-all duration-300 relative shrink-0">
         <div class="p-3.5 bg-[#0b1219] text-white flex justify-between items-center gap-2 border-b border-slate-800">
@@ -722,7 +744,10 @@
                     <button type="button" onclick="renameCurrentProject()" id="active-project-name-label" class="text-[11px] text-slate-300 hover:text-cyan-300 underline decoration-dotted truncate max-w-[140px] block text-left cursor-pointer" title="Click to rename project">Untitled Project</button>
                 </div>
             </div>
-            <span id="step-indicator" class="bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0">Step 1/6</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <span id="step-indicator" class="bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0">Step 1/6</span>
+                <button type="button" onclick="toggleSidebarDrawer(false)" class="lg:hidden px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold cursor-pointer" title="Back to Canvas"><i class="fa-solid fa-xmark"></i></button>
+            </div>
         </div>
 
         <div class="p-4 xl:p-5 flex-1 overflow-y-auto flex flex-col justify-between" id="steps-container">
@@ -2471,8 +2496,27 @@
     <div id="workspace-main" class="hidden flex-1 flex flex-col relative min-w-0">
         <!-- Universal Header Toolbar (Positioned above views so nothing is hidden behind it) -->
         <div id="universal-header" class="shrink-0 z-20 bg-white border-b border-gray-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-            <!-- Left/Primary Tool Controls -->
-            <div class="flex flex-wrap items-center bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden max-w-full">
+            <!-- Compact Mobile Top Bar (< 768px) -->
+            <div id="mobile-top-strip" class="hidden items-center justify-between gap-1.5 w-full">
+                <div class="flex items-center gap-1 min-w-0">
+                    <button type="button" onclick="goToHomePage()" class="px-2 py-1.5 rounded-lg bg-[#101D32] text-white text-[11px] font-bold shrink-0 cursor-pointer" title="Home"><i class="fa-solid fa-house"></i></button>
+                    <button type="button" onclick="toggleSidebarDrawer()" class="px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer">
+                        <i class="fa-solid fa-sliders"></i> <span id="mobile-step-pill">Step 1/6</span>
+                    </button>
+                </div>
+                <div class="flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
+                    <button type="button" onclick="setDrawMode('edit')" class="px-2 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold shrink-0 cursor-pointer" title="Select / Edit"><i class="fa-solid fa-arrow-pointer"></i></button>
+                    <button type="button" onclick="undoPartition()" class="px-2 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-[11px] font-bold shrink-0 cursor-pointer" title="Undo"><i class="fa-solid fa-rotate-left"></i></button>
+                    <button type="button" onclick="redoPartition()" class="px-2 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-[11px] font-bold shrink-0 cursor-pointer" title="Redo"><i class="fa-solid fa-rotate-right"></i></button>
+                    <button type="button" onclick="saveCurrentProject()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold shrink-0 cursor-pointer" title="Save"><i class="fa-solid fa-floppy-disk mr-1"></i>Save</button>
+                </div>
+            </div>
+
+            <!-- Left/Primary Tool Controls (Desktop & Tablet) -->
+            <div class="desktop-header-strip flex flex-wrap items-center bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden max-w-full">
+                <button id="btn-tablet-drawer-toggle" type="button" onclick="toggleSidebarDrawer()" class="hidden md:flex lg:hidden px-2.5 py-1.5 bg-blue-600 text-white text-[11px] font-bold items-center border-r border-blue-700 cursor-pointer whitespace-nowrap" title="Toggle Tools & Steps Drawer">
+                    <i class="fa-solid fa-bars mr-1"></i> Tools
+                </button>
                 <button id="btn-save-project" onclick="saveCurrentProject()" class="px-2 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center transition border-r border-emerald-700 cursor-pointer whitespace-nowrap" title="Save Project Progress">
                     <i class="fa-solid fa-floppy-disk mr-1"></i> Save
                 </button>
@@ -2565,7 +2609,7 @@
             </div>
 
             <!-- Right/View Mode Switcher -->
-            <div class="flex flex-wrap items-center bg-white rounded-lg border border-gray-200 overflow-hidden shadow-xs">
+            <div class="desktop-view-strip flex flex-wrap items-center bg-white rounded-lg border border-gray-200 overflow-hidden shadow-xs">
                 <button id="view-2d" onclick="switchView('2d')" class="px-2.5 py-1.5 bg-blue-600 text-white text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap">
                     <i class="fa-regular fa-map mr-1"></i> 2D Plan
                 </button>
@@ -3855,7 +3899,7 @@
                 </div>
             </div>
 
-            <div class="flex-1 flex min-h-0">
+            <div class="asset-lib-body flex-1 flex min-h-0">
                 <!-- Left Category Sidebar -->
                 <div id="asset-lib-categories" class="w-56 border-r border-gray-200 bg-slate-50/70 p-3 space-y-1 overflow-y-auto shrink-0"></div>
 
@@ -3873,7 +3917,7 @@
                 </div>
 
                 <!-- Right Live 3D Preview & Metadata -->
-                <div class="w-76 border-l border-gray-200 bg-slate-50/60 p-4 flex flex-col justify-between shrink-0">
+                <div class="asset-preview-pane w-76 border-l border-gray-200 bg-slate-50/60 p-4 flex flex-col justify-between shrink-0">
                     <div>
                         <div class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider mb-2">Live 3D Preview</div>
                         <div class="relative rounded-xl border border-gray-200 bg-gradient-to-b from-slate-100 to-white h-52 overflow-hidden mb-3">
@@ -4180,7 +4224,7 @@
                 </div>
             </div>
 
-            <div class="flex-1 flex min-h-0">
+            <div class="mat-lib-body flex-1 flex min-h-0">
                 <div id="mat-lib-categories" class="w-52 border-r border-gray-200 bg-slate-50/70 p-3 overflow-y-auto space-y-0.5 shrink-0"></div>
 
                 <div class="flex-1 flex flex-col p-4 min-w-0">
@@ -4194,7 +4238,7 @@
                     <div id="mat-lib-grid" class="grid grid-cols-3 gap-3 overflow-y-auto pr-1 flex-1 content-start"></div>
                 </div>
 
-                <div class="w-72 border-l border-gray-200 bg-slate-50/60 p-4 flex flex-col justify-between shrink-0 overflow-y-auto">
+                <div class="mat-preview-pane w-72 border-l border-gray-200 bg-slate-50/60 p-4 flex flex-col justify-between shrink-0 overflow-y-auto">
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
                             <span class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">3D Material Preview</span>
@@ -4316,6 +4360,44 @@
         </div>
     </div>
 
+    <!-- Mobile Bottom Navigation Bar (< 768px) -->
+    <nav id="mobile-bottom-nav" aria-label="Mobile Workspace Navigation">
+        <button type="button" id="mob-nav-tools" onclick="toggleSidebarDrawer()"><i class="fa-solid fa-sliders text-sm"></i><span>Tools</span></button>
+        <button type="button" id="mob-nav-2d" class="mob-nav-active" onclick="switchView('2d')"><i class="fa-regular fa-map text-sm"></i><span>2D Plan</span></button>
+        <button type="button" id="mob-nav-3d" onclick="switchView('3d')"><i class="fa-solid fa-cube text-sm"></i><span>3D View</span></button>
+        <button type="button" id="mob-nav-assets" onclick="openAssetLibraryModal()"><i class="fa-solid fa-couch text-sm"></i><span>Assets</span></button>
+        <button type="button" id="mob-nav-more" onclick="toggleMobileMoreSheet()"><i class="fa-solid fa-ellipsis text-sm"></i><span>More</span></button>
+    </nav>
+
+    <!-- Mobile Slide-Up More Tools Sheet -->
+    <div id="mobile-more-sheet" class="hidden fixed inset-0 z-[49] bg-slate-900/50 backdrop-blur-xs flex items-end md:hidden" onclick="if(event.target===this) toggleMobileMoreSheet(false)">
+        <div class="w-full bg-white rounded-t-2xl border-t border-gray-200 shadow-2xl p-4 pb-6 max-h-[75dvh] overflow-y-auto space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-gray-100">
+                <span class="text-xs font-extrabold text-gray-800 uppercase tracking-wider">Workspace Tools &amp; Exports</span>
+                <button type="button" onclick="toggleMobileMoreSheet(false)" class="w-8 h-8 rounded-lg bg-gray-100 text-gray-600 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-[11px] font-bold">
+                <button type="button" onclick="toggleMobileMoreSheet(false); openMaterialLibraryModal();" class="p-3 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 flex flex-col items-center gap-1"><i class="fa-solid fa-palette text-sm"></i><span>Materials</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); switchView('elevation');" class="p-3 rounded-xl bg-indigo-50 text-indigo-800 border border-indigo-200 flex flex-col items-center gap-1"><i class="fa-solid fa-building text-sm"></i><span>Elevations</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); switchView('elevation_studio');" class="p-3 rounded-xl bg-cyan-50 text-cyan-800 border border-cyan-200 flex flex-col items-center gap-1"><i class="fa-solid fa-compass-drafting text-sm"></i><span>3D Studio</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); switchView('modeling_studio');" class="p-3 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 flex flex-col items-center gap-1"><i class="fa-solid fa-cubes text-sm"></i><span>Modeling</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); switchView('walk');" class="p-3 rounded-xl bg-purple-50 text-purple-800 border border-purple-200 flex flex-col items-center gap-1"><i class="fa-solid fa-person-walking text-sm"></i><span>Walkthrough</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); openARVRStudioModal();" class="p-3 rounded-xl bg-indigo-600 text-white flex flex-col items-center gap-1"><i class="fa-solid fa-vr-cardboard text-sm"></i><span>AR / VR</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); toggleLayerManager();" class="p-3 rounded-xl bg-slate-50 text-slate-800 border border-gray-200 flex flex-col items-center gap-1"><i class="fa-solid fa-layer-group text-sm"></i><span>Layers</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); toggleRoof();" class="p-3 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 flex flex-col items-center gap-1"><i class="fa-solid fa-hotel text-sm"></i><span>Roof</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); toggleMepLayer();" class="p-3 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 flex flex-col items-center gap-1"><i class="fa-solid fa-bolt-lightning text-sm"></i><span>MEP</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); setDrawMode('measure');" class="p-3 rounded-xl bg-pink-50 text-pink-800 border border-pink-200 flex flex-col items-center gap-1"><i class="fa-solid fa-ruler-combined text-sm"></i><span>Measure</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); toggleCameraStudio();" class="p-3 rounded-xl bg-sky-50 text-sky-800 border border-sky-200 flex flex-col items-center gap-1"><i class="fa-solid fa-video text-sm"></i><span>Cameras</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); toggleHDMode();" class="p-3 rounded-xl bg-cyan-50 text-cyan-900 border border-cyan-200 flex flex-col items-center gap-1"><i class="fa-solid fa-sparkles text-sm"></i><span>HD Mode</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); downloadPlan();" class="p-3 rounded-xl bg-gray-100 text-gray-800 border border-gray-200 flex flex-col items-center gap-1"><i class="fa-solid fa-download text-sm"></i><span>2D PNG</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); capture3DScreenshot();" class="p-3 rounded-xl bg-indigo-50 text-indigo-800 border border-indigo-200 flex flex-col items-center gap-1"><i class="fa-solid fa-camera text-sm"></i><span>3D Snap</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); saveProjectJSON();" class="p-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex flex-col items-center gap-1"><i class="fa-solid fa-file-export text-sm"></i><span>JSON</span></button>
+                <button type="button" onclick="toggleMobileMoreSheet(false); toggleAppTheme();" class="p-3 rounded-xl bg-slate-800 text-white flex flex-col items-center gap-1"><i class="fa-solid fa-circle-half-stroke text-sm"></i><span>Theme</span></button>
+                <button type="button" id="mob-btn-pwa-install" onclick="toggleMobileMoreSheet(false); triggerPWAInstall();" class="hidden p-3 rounded-xl bg-cyan-500 text-[#050A0E] flex flex-col items-center gap-1"><i class="fa-solid fa-mobile-screen-button text-sm"></i><span>Install App</span></button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modular Application Scripts (Separation of Concerns) -->
     <script src="js/materialCatalogExtra.js"></script>
     <script src="js/state.js"></script>
@@ -4345,6 +4427,7 @@
     <script src="js/steps/step5_furniture.js"></script>
     <script src="js/steps/step6_view3d.js"></script>
     <script src="js/app.js"></script>
+    <script src="js/mobile.js"></script>
 
 </body>
 </html>

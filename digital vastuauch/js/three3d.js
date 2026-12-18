@@ -208,8 +208,10 @@ function init3D() {
         camera.position.set(0, 200, 250);
 
         renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false, powerPreference: "high-performance" });
+        const isMobileProf = (typeof window.isMobileDeviceProfile === 'function') ? window.isMobileDeviceProfile() : (window.innerWidth < 768);
         const initHD = !!(typeof state !== 'undefined' && state.hdMode);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, initHD ? 2.0 : 1.15));
+        const maxRestDPR = isMobileProf ? (initHD ? 1.5 : 1.25) : (initHD ? 2.0 : 1.15);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxRestDPR));
         renderer.setSize(cWidth, cHeight);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -219,7 +221,8 @@ function init3D() {
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = initHD ? 1.04 : 1.0;
         const gpuMaxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 8;
-        window._maxAnisotropy = initHD ? gpuMaxAniso : Math.min(4, gpuMaxAniso);
+        window._maxAnisotropy = initHD ? gpuMaxAniso : Math.min(isMobileProf ? 2 : 4, gpuMaxAniso);
+        renderer.domElement.style.touchAction = 'none';
         webglContainer.appendChild(renderer.domElement);
 
         // Natural Architectural 3-Point Sky + Sun + Cool Bounce Lighting
@@ -233,8 +236,9 @@ function init3D() {
         dirLight = new THREE.DirectionalLight(0xfff6e5, 1.35); // Crisp warm sunlight
         dirLight.position.set(120, 220, 140);
         dirLight.castShadow = true;
-        dirLight.shadow.mapSize.width = initHD ? 4096 : 2048;
-        dirLight.shadow.mapSize.height = initHD ? 4096 : 2048;
+        const shadowRes = isMobileProf ? 1024 : (initHD ? 4096 : 2048);
+        dirLight.shadow.mapSize.width = shadowRes;
+        dirLight.shadow.mapSize.height = shadowRes;
         dirLight.shadow.camera.near = 10;
         dirLight.shadow.camera.far = 1200;
         const d = 180;
@@ -269,6 +273,9 @@ function init3D() {
     orbitControls.panSpeed = 0.9;
     orbitControls.screenSpacePanning = true;
     orbitControls.maxPolarAngle = Math.PI / 2 - 0.01;
+    if (typeof THREE.TOUCH !== 'undefined') {
+        orbitControls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    }
     orbitControls.addEventListener('start', () => {
         window._isOrbitDragging = true;
         if (renderer) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (typeof state !== 'undefined' && state.hdMode) ? 1.25 : 1.0));
@@ -276,10 +283,26 @@ function init3D() {
     });
     orbitControls.addEventListener('end', () => {
         window._isOrbitDragging = false;
-        if (renderer) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (typeof state !== 'undefined' && state.hdMode) ? 2.0 : 1.15));
+        const mob = (typeof window.isMobileDeviceProfile === 'function') ? window.isMobileDeviceProfile() : (window.innerWidth < 768);
+        const hd = (typeof state !== 'undefined' && state.hdMode);
+        if (renderer) renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mob ? (hd ? 1.5 : 1.25) : (hd ? 2.0 : 1.15)));
         window._needs3DRender = true;
     });
     orbitControls.addEventListener('change', () => { window._needs3DRender = true; });
+    if (typeof ResizeObserver !== 'undefined' && webglContainer) {
+        const ro3d = new ResizeObserver(() => {
+            if (!renderer || !camera || !webglContainer) return;
+            const w = webglContainer.clientWidth;
+            const h = webglContainer.clientHeight;
+            if (w > 0 && h > 0) {
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, h);
+                window._needs3DRender = true;
+            }
+        });
+        ro3d.observe(webglContainer);
+    }
 
     walkthroughControls = new THREE.PointerLockControls(camera, renderer.domElement);
 
@@ -8441,12 +8464,12 @@ function switchView(view) {
 
     if (view === '2d') {
         state.currentView = '2d';
-        if (btn2D) btn2D.className = "px-4 py-2 bg-blue-600 text-white text-sm font-bold flex items-center transition";
-        if (btnElev) btnElev.className = "px-4 py-2 bg-white text-indigo-700 hover:bg-indigo-50 border-l border-gray-200 text-sm font-bold flex items-center transition cursor-pointer";
-        if (btn3D) btn3D.className = "px-4 py-2 bg-white text-gray-600 hover:bg-gray-50 text-sm font-bold flex items-center transition";
-        if (btnWalk) btnWalk.className = "px-4 py-2 bg-white text-purple-700 hover:bg-purple-50 text-sm font-bold flex items-center transition";
+        if (btn2D) btn2D.className = "px-2.5 py-1.5 bg-blue-600 text-white text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
+        if (btnElev) btnElev.className = "px-2.5 py-1.5 bg-white text-indigo-700 hover:bg-indigo-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
+        if (btn3D) btn3D.className = "px-2.5 py-1.5 bg-white text-gray-600 hover:bg-gray-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
+        if (btnWalk) btnWalk.className = "px-2.5 py-1.5 bg-white text-purple-700 hover:bg-purple-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
         if (canvasCont) canvasCont.style.display = 'block';
-        if (elevCont) elevCont.style.display = 'none';
+        if (elevCont) { elevCont.classList.add('hidden'); elevCont.style.display = 'none'; }
         if (webglCont) webglCont.style.display = 'none';
         if (zoomControls) zoomControls.style.display = 'flex';
         if (instructions) instructions.style.display = 'none';
@@ -8454,12 +8477,12 @@ function switchView(view) {
         if (typeof draw2D === 'function') draw2D(true);
     } else if (view === 'elevation') {
         state.currentView = 'elevation';
-        if (btn2D) btn2D.className = "px-4 py-2 bg-white text-gray-600 hover:bg-gray-50 text-sm font-bold flex items-center transition";
-        if (btnElev) btnElev.className = "px-4 py-2 bg-indigo-600 text-white border-l border-gray-200 text-sm font-bold flex items-center transition cursor-pointer";
-        if (btn3D) btn3D.className = "px-4 py-2 bg-white text-gray-600 hover:bg-gray-50 text-sm font-bold flex items-center transition";
-        if (btnWalk) btnWalk.className = "px-4 py-2 bg-white text-purple-700 hover:bg-purple-50 text-sm font-bold flex items-center transition";
+        if (btn2D) btn2D.className = "px-2.5 py-1.5 bg-white text-gray-600 hover:bg-gray-50 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
+        if (btnElev) btnElev.className = "px-2.5 py-1.5 bg-indigo-600 text-white border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
+        if (btn3D) btn3D.className = "px-2.5 py-1.5 bg-white text-gray-600 hover:bg-gray-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
+        if (btnWalk) btnWalk.className = "px-2.5 py-1.5 bg-white text-purple-700 hover:bg-purple-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
         if (canvasCont) canvasCont.style.display = 'none';
-        if (elevCont) elevCont.style.display = 'flex';
+        if (elevCont) { elevCont.classList.remove('hidden'); elevCont.style.display = 'flex'; }
         if (webglCont) webglCont.style.display = 'none';
         if (zoomControls) zoomControls.style.display = 'none';
         if (instructions) instructions.style.display = 'none';
@@ -8472,7 +8495,7 @@ function switchView(view) {
         if (btn3D) btn3D.className = "px-2.5 py-1.5 bg-white text-gray-600 hover:bg-gray-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
         if (btnWalk) btnWalk.className = "px-2.5 py-1.5 bg-white text-purple-700 hover:bg-purple-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
         if (canvasCont) canvasCont.style.display = 'none';
-        if (elevCont) elevCont.style.display = 'none';
+        if (elevCont) { elevCont.classList.add('hidden'); elevCont.style.display = 'none'; }
         if (webglCont) webglCont.style.display = 'none';
         if (zoomControls) zoomControls.style.display = 'none';
         if (instructions) instructions.style.display = 'none';
@@ -8491,7 +8514,7 @@ function switchView(view) {
         if (btn3D) btn3D.className = "px-2.5 py-1.5 bg-white text-gray-600 hover:bg-gray-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
         if (btnWalk) btnWalk.className = "px-2.5 py-1.5 bg-white text-purple-700 hover:bg-purple-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
         if (canvasCont) canvasCont.style.display = 'none';
-        if (elevCont) elevCont.style.display = 'none';
+        if (elevCont) { elevCont.classList.add('hidden'); elevCont.style.display = 'none'; }
         if (webglCont) webglCont.style.display = 'none';
         if (zoomControls) zoomControls.style.display = 'none';
         if (instructions) instructions.style.display = 'none';
@@ -8513,7 +8536,7 @@ function switchView(view) {
         if (btn3D) btn3D.className = "px-4 py-2 bg-blue-600 text-white text-sm font-bold flex items-center transition";
         if (btnWalk) btnWalk.className = "px-4 py-2 bg-white text-purple-700 hover:bg-purple-50 text-sm font-bold flex items-center transition";
         if (canvasCont) canvasCont.style.display = 'none';
-        if (elevCont) elevCont.style.display = 'none';
+        if (elevCont) { elevCont.classList.add('hidden'); elevCont.style.display = 'none'; }
         if (webglCont) webglCont.style.display = 'block';
         if (zoomControls) zoomControls.style.display = 'none';
         if (instructions) instructions.style.display = 'none';
@@ -8553,7 +8576,7 @@ function switchView(view) {
         if (btn3D) btn3D.className = "px-2.5 py-1.5 bg-white text-gray-600 hover:bg-gray-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
         if (btnWalk) btnWalk.className = "px-2.5 py-1.5 bg-purple-600 text-white border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
         if (canvasCont) canvasCont.style.display = 'none';
-        if (elevCont) elevCont.style.display = 'none';
+        if (elevCont) { elevCont.classList.add('hidden'); elevCont.style.display = 'none'; }
         if (webglCont) webglCont.style.display = 'block';
         if (zoomControls) zoomControls.style.display = 'none';
         if (instructions) instructions.style.display = 'flex';

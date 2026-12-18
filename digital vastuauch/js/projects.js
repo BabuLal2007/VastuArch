@@ -93,6 +93,7 @@ function openWorkspace() {
     if (homeEl) homeEl.classList.add('hidden');
     if (sidebarEl) sidebarEl.classList.remove('hidden');
     if (mainEl) mainEl.classList.remove('hidden');
+    try { localStorage.setItem('vastu_workspace_open', '1'); } catch (e) {}
 
     updateActiveProjectBadge();
 
@@ -116,6 +117,7 @@ function goToHomePage() {
     if (state.currentProjectId) {
         saveCurrentProject(true);
     }
+    try { localStorage.removeItem('vastu_workspace_open'); } catch (e) {}
 
     const homeEl = document.getElementById('home-dashboard');
     const sidebarEl = document.getElementById('workspace-sidebar');
@@ -784,6 +786,31 @@ function toggleAllModelsTestMap() {
     if (typeof switchView === 'function') switchView('3d');
 }
 
+let _autoSaveTimer = null;
+function scheduleAutoSave() {
+    if (!state || !state.currentProjectId || window._isTestMapActive) return;
+    if (_autoSaveTimer) clearTimeout(_autoSaveTimer);
+    _autoSaveTimer = setTimeout(() => {
+        _autoSaveTimer = null;
+        if (state && state.currentProjectId && !window._isTestMapActive) {
+            saveCurrentProject(true);
+        }
+    }, 1500);
+}
+
+function flushAutoSaveOnExit() {
+    if (typeof state !== 'undefined' && state && state.currentProjectId && !window._isTestMapActive) {
+        saveCurrentProject(true);
+    }
+}
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushAutoSaveOnExit();
+});
+window.addEventListener('pagehide', flushAutoSaveOnExit);
+window.addEventListener('beforeunload', flushAutoSaveOnExit);
+
+window.scheduleAutoSave = scheduleAutoSave;
 window.toggleAllModelsTestMap = toggleAllModelsTestMap;
 window.loadAllModelsTestMap = loadAllModelsTestMap;
 window.getSavedProjects = getSavedProjects;

@@ -61,6 +61,10 @@ function initBlueprintCanvas() {
 
     if (!resizeListenerAttached) {
         window.addEventListener('resize', resizeCanvas);
+        if (typeof ResizeObserver !== 'undefined' && container) {
+            const ro = new ResizeObserver(() => resizeCanvas());
+            ro.observe(container);
+        }
         resizeListenerAttached = true;
     }
 }
@@ -107,8 +111,9 @@ function resetZoom() {
 
 function getMouseCoords(e) {
     const rect = canvas.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
+    const pt = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
+    const mouseX = (pt.clientX || 0) - rect.left;
+    const mouseY = (pt.clientY || 0) - rect.top;
     const rawX = (mouseX - offsetX - state.panX) / state.zoom;
     const rawY = (mouseY - offsetY - state.panY) / state.zoom;
     return { rawX, rawY, mouseX, mouseY };
@@ -6673,7 +6678,7 @@ function getHandleClicked(px, py, item) {
     if (axisHit) return axisHit;
     if (item.x1 !== undefined && item.type !== 'door' && item.type !== 'window' && item.type !== 'asset_stair' && item.type !== 'asset_pillar' && !(item.type && item.type.startsWith('mep_'))) {
         const zoom = (state.zoom && isFinite(state.zoom) && state.zoom > 0) ? state.zoom : 1;
-        const r = 12 / zoom;
+        const r = (window._isTouchInput ? 24 : 12) / zoom;
         if (isFinite(item.x1) && isFinite(item.y1) && Math.hypot(item.x1 - px, item.y1 - py) <= r) return 'start';
         if (isFinite(item.x2) && isFinite(item.y2) && Math.hypot(item.x2 - px, item.y2 - py) <= r) return 'end';
     }
@@ -8035,6 +8040,7 @@ function setupBlueprintEvents() {
 
         if (!isDrawing || state.step < 2 || state.step > 5) return;
         isDrawing = false;
+        const { rawX, rawY } = getMouseCoords(e);
         const dist = Math.hypot(currentX - startX, currentY - startY);
 
         // Commit Drawn Wall & T-Junction Cleanup (Updates 1 & 7)
@@ -8195,15 +8201,6 @@ function setupBlueprintEvents() {
             let sub = null;
             let forcedFt = 5.0;
             const ppf = state.pixelsPerFoot || 15;
-            if (state.drawMode === 'furn_car' && !(state.pendingLibraryAsset && state.pendingLibraryAsset.drawMode === 'furn_car')) {
-                const cDef = (window.CAR_MODELS_CATALOG && window.CAR_MODELS_CATALOG[sub]) || null;
-                if (cDef) {
-                    newFurn.modelPath = cDef.modelPath;
-                    newFurn.depthFt = cDef.depthFt;
-                    newFurn.heightFt = cDef.heightFt;
-                    newFurn.libraryId = cDef.id;
-                }
-            }
             if (state.pendingLibraryAsset && state.pendingLibraryAsset.drawMode === state.drawMode) {
                 forcedFt = state.pendingLibraryAsset.widthFt || 3.0;
                 sub = state.pendingLibraryAsset.subType || 'catalog';
@@ -8378,6 +8375,120 @@ function setupBlueprintEvents() {
             state.continuousSnap = null;
             draw2D();
         }
+    });
+
+    // Touch Gestures for Mobile & Tablet 2D Floor Planning (1-finger edit/draw, 2-finger pinch-zoom & pan)
+    canvas.style.touchAction = 'none';
+    let touchPinch = null;
+    let suppressTouchCommit = false;
+    let lastSingleTouchClient = null;
+
+    function dispatchTouchMouse(type, clientX, clientY) {
+        canvas.dispatchEvent(new MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX,
+            clientY,
+            button: 0,
+            buttons: type === 'mouseup' ? 0 : 1
+        }));
+    }
+
+    canvas.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length === 0) return;
+        if (e.cancelable) e.preventDefault();
+        window._isTouchInput = true;
+
+        if (e.touches.length >= 2) {
+            // Cancel any in-progress 1-finger draw/drag before entering 2-finger pinch/pan
+            isDrawing = false;
+            state.dragState = null;
+            state.isMarquee = false;
+            state.isPanning = false;
+            suppressTouchCommit = true;
+
+            const t0 = e.touches[0], t1 = e.touches[1];
+            const midX = (t0.clientX + t1.clientX) / 2;
+            const midY = (t0.clientY + t1.clientY) / 2;
+            const rect = canvas.getBoundingClientRect();
+            const localX = midX - rect.left;
+            const localY = midY - rect.top;
+            touchPinch = {
+                startDist: Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)),
+                startZoom: state.zoom,
+                anchorRawX: (localX - offsetX - state.panX) / state.zoom,
+                anchorRawY: (localY - offsetY - state.panY) / state.zoom,
+                lastMidX: midX,
+                lastMidY: midY
+            };
+            draw2D();
+            return;
+        }
+
+        suppressTouchCommit = false;
+        const t = e.touches[0];
+        lastSingleTouchClient = { x: t.clientX, y: t.clientY };
+        dispatchTouchMouse('mousedown', t.clientX, t.clientY);
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', (e) => {
+        if (!e.touches || e.touches.length === 0) return;
+        if (e.cancelable) e.preventDefault();
+
+        if (e.touches.length >= 2 && touchPinch) {
+            const t0 = e.touches[0], t1 = e.touches[1];
+            const curDist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+            const midX = (t0.clientX + t1.clientX) / 2;
+            const midY = (t0.clientY + t1.clientY) / 2;
+            const rect = canvas.getBoundingClientRect();
+            const localX = midX - rect.left;
+            const localY = midY - rect.top;
+
+            const scaleRatio = curDist / touchPinch.startDist;
+            const nextZoom = Math.max(0.2, Math.min(5.0, touchPinch.startZoom * scaleRatio));
+            state.zoom = nextZoom;
+            state.panX = localX - offsetX - (touchPinch.anchorRawX * nextZoom);
+            state.panY = localY - offsetY - (touchPinch.anchorRawY * nextZoom);
+            touchPinch.lastMidX = midX;
+            touchPinch.lastMidY = midY;
+            draw2D();
+            return;
+        }
+
+        if (e.touches.length === 1 && !suppressTouchCommit) {
+            const t = e.touches[0];
+            lastSingleTouchClient = { x: t.clientX, y: t.clientY };
+            dispatchTouchMouse('mousemove', t.clientX, t.clientY);
+        }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', (e) => {
+        if (e.cancelable) e.preventDefault();
+        if (e.touches && e.touches.length >= 2) return;
+        if (e.touches && e.touches.length === 1) {
+            touchPinch = null;
+            return;
+        }
+        touchPinch = null;
+        if (!suppressTouchCommit) {
+            const t = (e.changedTouches && e.changedTouches[0]) || null;
+            const cx = t ? t.clientX : (lastSingleTouchClient ? lastSingleTouchClient.x : 0);
+            const cy = t ? t.clientY : (lastSingleTouchClient ? lastSingleTouchClient.y : 0);
+            dispatchTouchMouse('mouseup', cx, cy);
+        }
+        suppressTouchCommit = false;
+        lastSingleTouchClient = null;
+    }, { passive: false });
+
+    canvas.addEventListener('touchcancel', () => {
+        touchPinch = null;
+        suppressTouchCommit = false;
+        lastSingleTouchClient = null;
+        isDrawing = false;
+        state.dragState = null;
+        state.isMarquee = false;
+        state.isPanning = false;
+        draw2D();
     });
 }
 

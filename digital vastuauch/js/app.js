@@ -79,19 +79,24 @@ function updateUI() {
 }
 
 function saveStateData() {
+    const clampPlotFt = (val, fallback) => {
+        const n = parseFloat(val);
+        if (!Number.isFinite(n) || n <= 0) return fallback;
+        return Math.max(5, Math.min(500, n));
+    };
     const plotW = document.getElementById('plot-width');
     const plotL = document.getElementById('plot-length');
-    if (plotW) state.dimensions.w = parseFloat(plotW.value) || 30;
-    if (plotL) state.dimensions.l = parseFloat(plotL.value) || 50;
+    if (plotW) state.dimensions.w = clampPlotFt(plotW.value, 30);
+    if (plotL) state.dimensions.l = clampPlotFt(plotL.value, 50);
 
     const tiltF = document.getElementById('tilt-front');
     const tiltB = document.getElementById('tilt-back');
     const tiltL = document.getElementById('tilt-left');
     const tiltR = document.getElementById('tilt-right');
-    if (tiltF) state.tiltDimensions.front = parseFloat(tiltF.value) || 30;
-    if (tiltB) state.tiltDimensions.back = parseFloat(tiltB.value) || 32;
-    if (tiltL) state.tiltDimensions.left = parseFloat(tiltL.value) || 50;
-    if (tiltR) state.tiltDimensions.right = parseFloat(tiltR.value) || 52;
+    if (tiltF) state.tiltDimensions.front = clampPlotFt(tiltF.value, 30);
+    if (tiltB) state.tiltDimensions.back = clampPlotFt(tiltB.value, 32);
+    if (tiltL) state.tiltDimensions.left = clampPlotFt(tiltL.value, 50);
+    if (tiltR) state.tiltDimensions.right = clampPlotFt(tiltR.value, 52);
 
     const roadF = document.getElementById('road-front');
     const roadB = document.getElementById('road-back');
@@ -120,6 +125,7 @@ function saveStateData() {
     }
 
     if (typeof updateCostEstimator === 'function') updateCostEstimator();
+    if (typeof scheduleAutoSave === 'function') scheduleAutoSave();
 }
 
 function nextStep() {
@@ -199,6 +205,7 @@ function addNewFloor() {
 
     switchFloor(nextIndex);
     if (typeof updateCostEstimator === 'function') updateCostEstimator();
+    if (typeof scheduleAutoSave === 'function') scheduleAutoSave();
 }
 
 function removeCurrentFloor() {

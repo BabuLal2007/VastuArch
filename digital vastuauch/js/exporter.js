@@ -54,6 +54,12 @@ function serializeProjectData() {
             interiorLightsManual: null
         }),
         compound: JSON.parse(JSON.stringify(state.compound || {})),
+        outerBoundary: JSON.parse(JSON.stringify(state.outerBoundary || { enabled: false, sides: { front: true, back: true, left: true, right: true }, heightFt: 5.0 })),
+        plinthHeightFt: Number(state.plinthHeightFt) || 0,
+        wallHeightFt: Number(state.wallHeightFt) || 11,
+        floorGhostingOpacity: state.floorGhostingOpacity !== undefined ? state.floorGhostingOpacity : 1.0,
+        cameras: JSON.parse(JSON.stringify(state.cameras || [])),
+        cameraPath: JSON.parse(JSON.stringify(state.cameraPath || [])),
         floors: (state.floors || []).map(f => {
             const { history, ...floorData } = f;
             return JSON.parse(JSON.stringify(floorData));
@@ -92,8 +98,22 @@ function applyProjectData(data, silent = false) {
         }
     }
     if (data.compound) {
-        state.compound = Object.assign({}, data.compound, { enabled: false });
+        state.compound = Object.assign({}, state.compound || {}, JSON.parse(JSON.stringify(data.compound)));
     }
+    if (data.outerBoundary) {
+        state.outerBoundary = Object.assign({}, state.outerBoundary || {}, JSON.parse(JSON.stringify(data.outerBoundary)));
+    }
+    if (data.plinthHeightFt !== undefined) {
+        state.plinthHeightFt = Math.max(0, Number(data.plinthHeightFt) || 0);
+    }
+    if (data.wallHeightFt !== undefined) {
+        state.wallHeightFt = Math.max(7, Math.min(25, Number(data.wallHeightFt) || 11));
+    }
+    if (data.floorGhostingOpacity !== undefined) {
+        state.floorGhostingOpacity = Math.max(0.1, Math.min(1.0, Number(data.floorGhostingOpacity) || 1.0));
+    }
+    state.cameras = Array.isArray(data.cameras) ? JSON.parse(JSON.stringify(data.cameras)) : [];
+    state.cameraPath = Array.isArray(data.cameraPath) ? JSON.parse(JSON.stringify(data.cameraPath)) : [];
     state.elevationElements = Array.isArray(data.elevationElements)
         ? JSON.parse(JSON.stringify(data.elevationElements))
         : [];
@@ -199,9 +219,6 @@ function syncUIFromState() {
     const doorSel = document.getElementById('door-direction');
     if (doorSel && state.door) doorSel.value = state.door;
 
-    // Plot Type (Proper vs Tilt)
-    if (typeof setPlotType === 'function') setPlotType(state.plotType || 'proper');
-
     // Toggles
     const vastuChk = document.getElementById('vastu-toggle');
     if (vastuChk) vastuChk.checked = !!state.showVastu;
@@ -260,6 +277,26 @@ function syncUIFromState() {
             if (obHVal) obHVal.innerText = Number(state.outerBoundary.heightFt).toFixed(1) + ' ft';
         }
     }
+
+    // Compound Wall & Gate Controls
+    if (state.compound) {
+        const cwToggle = document.getElementById('compound-wall-toggle');
+        if (cwToggle) cwToggle.checked = !!state.compound.enabled;
+        const cwBox = document.getElementById('compound-settings-container');
+        if (cwBox) cwBox.classList.toggle('hidden', !state.compound.enabled);
+    }
+
+    // Plinth & Active Floor Height Controls
+    const bsInp = document.getElementById('base-slab-height');
+    const bsBadge = document.getElementById('base-slab-badge');
+    if (bsInp) bsInp.value = String(state.plinthHeightFt || 0);
+    if (bsBadge) bsBadge.textContent = state.plinthHeightFt ? `${state.plinthHeightFt} ft` : '0 ft (Ground)';
+    const fhInp = document.getElementById('floor-height-input');
+    const curFl = (typeof getCurrentFloor === 'function') ? getCurrentFloor() : null;
+    if (fhInp) fhInp.value = (curFl && curFl.wallHeightFt) || state.wallHeightFt || 11;
+
+    // Sync Plot Type tabs AFTER all DOM inputs are populated so updateUI()->saveStateData() preserves restored state
+    if (typeof setPlotType === 'function') setPlotType(state.plotType || 'proper');
 }
 
 // ----------------------------------------------------------------------------

@@ -663,6 +663,10 @@
             if (typeof ACTIVE_PROJECT_ID_KEY !== 'undefined') {
                 localStorage.removeItem(ACTIVE_PROJECT_ID_KEY);
             }
+            try {
+                localStorage.removeItem('vastu_guest_mode');
+                localStorage.removeItem('vastu_workspace_open');
+            } catch (e) {}
             showAuthView('auth-view-signin');
             setAuthFeedback('auth-view-signin', 'You have been signed out safely.', 'info');
         } catch (err) {
@@ -705,13 +709,36 @@
         if (drop) drop.classList.toggle('hidden');
     }
 
-    function continueAsLocalGuest() {
-        if (isConfigured) return; // Never bypass Firebase once configured
-        updateUserHeaderUI({ displayName: 'Local Guest', email: 'Offline Local Storage Mode' });
+    function restoreLastSessionOrDashboard() {
+        let shouldReopen = false;
+        let activeId = null;
+        try {
+            shouldReopen = localStorage.getItem('vastu_workspace_open') === '1';
+            if (typeof ACTIVE_PROJECT_ID_KEY !== 'undefined') {
+                activeId = localStorage.getItem(ACTIVE_PROJECT_ID_KEY);
+            }
+        } catch (e) {}
+
+        if (shouldReopen && activeId && typeof getSavedProjects === 'function' && typeof openSavedProject === 'function') {
+            const exists = getSavedProjects().some(p => p.id === activeId);
+            if (exists) {
+                const shell = document.getElementById('auth-shell');
+                if (shell) shell.classList.add('hidden');
+                openSavedProject(activeId);
+                return;
+            }
+        }
         showProtectedDashboard();
         if (typeof renderHomeProjects === 'function') renderHomeProjects();
-        if (typeof showToast === 'function') {
-            showToast('Opened in Local Guest Mode. Add .env to enable Firebase Auth.', 'info');
+    }
+
+    function continueAsLocalGuest(silent = false) {
+        if (isConfigured) return; // Never bypass Firebase once configured
+        try { localStorage.setItem('vastu_guest_mode', '1'); } catch (e) {}
+        updateUserHeaderUI({ displayName: 'Local Guest', email: 'Offline Local Storage Mode' });
+        restoreLastSessionOrDashboard();
+        if (!silent && typeof showToast === 'function') {
+            showToast('Opened in Local Guest Mode. Projects are saved in browser storage.', 'info');
         }
     }
 
@@ -762,7 +789,13 @@
         if (!env.configured || typeof firebase === 'undefined') {
             isConfigured = false;
             if (cfgBanner) cfgBanner.classList.remove('hidden');
-            showAuthView('auth-view-signin');
+            let wasGuest = false;
+            try { wasGuest = localStorage.getItem('vastu_guest_mode') === '1'; } catch (e) {}
+            if (wasGuest) {
+                continueAsLocalGuest(true);
+            } else {
+                showAuthView('auth-view-signin');
+            }
             return;
         }
 

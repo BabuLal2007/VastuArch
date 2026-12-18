@@ -165,7 +165,6 @@
 
     function createCurveSurfacePreset(op) {
         if (typeof ModelingAdvanced !== 'object') return;
-        pushUndoSnapshot();
         let tm;
         if (op === 'revolve') {
             const prof = new ModelingAdvanced.CurveObject('ColumnProfile', 'ep', [
@@ -205,6 +204,7 @@
             tm.name = 'SweptBeam';
         }
         if (tm) {
+            pushUndoSnapshot();
             const rec = createDefaultMeshRecord(tm);
             ensureStateStore().push(rec);
             selectedObjIds = [rec.id];

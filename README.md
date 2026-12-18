@@ -14,7 +14,8 @@ Vastu Arch is a browser-based 2D/3D architectural planning, Vastu compliance ana
 - **PBR Material Library:** 66 materials across wood, marble, stone, concrete, plaster, fabric, leather, metal, flooring, and tiles with normal, roughness, metalness, and AO maps.
 - **Parametric Modeling & Elevation Studios:** `TopoMesh` half-edge/face topology engine, CSG booleans, Catmull-Clark subdivision, loft/revolve/sweep, and multi-view architectural elevations.
 - **AR / VR & 3D Exports:** Export 1:1 scale `.glb`, `.usdz`, self-contained Mobile AR `.html`, Mobile Walkthrough `.html`, and `.zip` packages, plus `ar-viewer.html` (`<model-viewer>`).
-- **Flexible Persistence:** Works out-of-the-box in **Local Guest Mode** (`localStorage`) on static hosting such as GitHub Pages, with optional Firebase Auth + Firestore cloud sync via `server.js` and `.env`.
+- **Flexible Persistence:** Works out-of-the-box in **Local Guest Mode** (`localStorage`) with automatic debounced autosave & refresh recovery on static hosting, plus optional Firebase Auth + Firestore cloud sync via `server.js` and `.env`.
+- **Responsive Mobile-First & PWA Support:** Adapts across desktop (`>=1280px`), tablet (`768px–1279px`), and mobile (`320px–767px`) with slide-up tool drawers, mobile bottom navigation, 1-finger touch drawing/selection, 2-finger pinch-to-zoom/pan, adaptive mobile 3D rendering, and installable PWA app-shell caching (`manifest.webmanifest` & `sw.js`).
 
 ---
 
