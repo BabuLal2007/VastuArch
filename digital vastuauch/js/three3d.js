@@ -8531,10 +8531,11 @@ function switchView(view) {
         }
     } else if (view === '3d') {
         state.currentView = '3d';
-        if (btn2D) btn2D.className = "px-4 py-2 bg-white text-gray-600 hover:bg-gray-50 text-sm font-bold flex items-center transition";
-        if (btnElev) btnElev.className = "px-4 py-2 bg-white text-indigo-700 hover:bg-indigo-50 border-l border-gray-200 text-sm font-bold flex items-center transition cursor-pointer";
-        if (btn3D) btn3D.className = "px-4 py-2 bg-blue-600 text-white text-sm font-bold flex items-center transition";
-        if (btnWalk) btnWalk.className = "px-4 py-2 bg-white text-purple-700 hover:bg-purple-50 text-sm font-bold flex items-center transition";
+        if (!is3DInitialized && typeof init3D === 'function') init3D();
+        if (btn2D) btn2D.className = "px-2.5 py-1.5 bg-white text-gray-600 hover:bg-gray-50 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
+        if (btnElev) btnElev.className = "px-2.5 py-1.5 bg-white text-indigo-700 hover:bg-indigo-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
+        if (btn3D) btn3D.className = "px-2.5 py-1.5 bg-blue-600 text-white border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
+        if (btnWalk) btnWalk.className = "px-2.5 py-1.5 bg-white text-purple-700 hover:bg-purple-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
         if (canvasCont) canvasCont.style.display = 'none';
         if (elevCont) { elevCont.classList.add('hidden'); elevCont.style.display = 'none'; }
         if (webglCont) webglCont.style.display = 'block';
@@ -8570,6 +8571,7 @@ function switchView(view) {
         }
     } else if (view === 'walk') {
         state.currentView = 'walk';
+        if (!is3DInitialized && typeof init3D === 'function') init3D();
         if (typeof deselect3DObject === 'function') deselect3DObject();
         if (btn2D) btn2D.className = "px-2.5 py-1.5 bg-white text-gray-600 hover:bg-gray-50 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
         if (btnElev) btnElev.className = "px-2.5 py-1.5 bg-white text-indigo-700 hover:bg-indigo-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap";
