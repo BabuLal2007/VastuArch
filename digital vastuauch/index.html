@@ -4,7 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart 3D Home Modeler & Vastu Designer</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏛️</text></svg>">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050A0E'/%3E%3Cpath d='M10 26H19L29 43L26 48L14 29H10Z' fill='%23F2F5F7'/%3E%3Cpath d='M19 29L36 14L55 40H48L36 22L24 32Z' fill='%23F2F5F7'/%3E%3Cpath d='M25 49C32 32 45 24 58 31C46 27 34 36 28 52Z' fill='%2308D5E8'/%3E%3C/svg%3E">
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem('vastuArcTheme') === 'dark') {
+                    document.documentElement.classList.add('dark-theme');
+                }
+            } catch (e) {}
+        })();
+    </script>
     
     <!-- External Custom Stylesheet -->
     <link rel="stylesheet" href="style.css">
@@ -25,123 +34,698 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Firebase SDK (Auth + Firestore) & Server Environment Config -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="firebase-env.js"></script>
 </head>
-<body class="h-screen flex overflow-hidden text-gray-800 bg-slate-50">
+<body class="vastu-preloading h-screen flex overflow-hidden text-gray-800 bg-slate-50">
 
-    <!-- Home / Projects Dashboard Landing Page -->
-    <div id="home-dashboard" class="fixed inset-0 z-[60] bg-gradient-to-br from-slate-50 via-blue-50/40 to-indigo-50/50 flex flex-col overflow-y-auto">
-        <!-- Website-style Top Header -->
-        <header class="bg-white/90 backdrop-blur-md border-b border-gray-200 px-6 py-4 flex items-center justify-between sticky top-0 z-10 shadow-xs">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20 text-lg">
-                    <i class="fa-solid fa-house-chimney-medical"></i>
+    <!-- Vastu Arc Operation / Transition Preloader -->
+    <div id="vastu-action-preloader" aria-hidden="true" role="status" aria-live="polite">
+        <div class="vastu-action-card">
+            <svg class="vastu-action-emblem" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="32" cy="34" r="24" stroke="#334155" stroke-width="1" opacity="0.6" />
+                <path d="M10 26H19L29 43L26 48L14 29H10Z" fill="#F2F5F7" />
+                <path d="M19 29L36 14L55 40H48L36 22L24 32Z" fill="#F2F5F7" />
+                <rect x="31" y="27" width="3" height="3" fill="#F2F5F7" />
+                <rect x="36" y="27" width="3" height="3" fill="#F2F5F7" />
+                <rect x="31" y="32" width="3" height="3" fill="#F2F5F7" />
+                <rect x="36" y="32" width="3" height="3" fill="#F2F5F7" />
+                <path class="vastu-action-arc" d="M23 50C30 33 43 25 57 31" stroke="#08D5E8" stroke-width="4" stroke-linecap="round" fill="none" />
+            </svg>
+            <span id="vastu-loader-text">Loading Vastu Arc...</span>
+        </div>
+    </div>
+
+    <!-- Vastu Arc Startup Preloader (Transparent, 1.9s 4-Phase Vector Animation) -->
+    <div id="vastu-arc-preloader" aria-hidden="true">
+        <svg class="vastu-preloader-svg" viewBox="0 0 640 210" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Vastu Arc">
+            <defs>
+                <linearGradient id="vastu-cyan-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#08D5E8" />
+                    <stop offset="100%" stop-color="#06B6D4" />
+                </linearGradient>
+                <linearGradient id="vastu-sheen-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#F2F5F7" stop-opacity="0" />
+                    <stop offset="50%" stop-color="#F2F5F7" stop-opacity="0.85" />
+                    <stop offset="100%" stop-color="#08D5E8" stop-opacity="0" />
+                </linearGradient>
+                <mask id="vastu-arc-reveal-mask">
+                    <rect x="0" y="0" width="640" height="210" fill="black" />
+                    <path class="vastu-arc-draw-mask" d="M 64 176 C 92 114, 148 88, 210 108" stroke="white" stroke-width="34" stroke-linecap="round" fill="none" />
+                </mask>
+                <clipPath id="vastu-arc-clip">
+                    <path d="M 66 170 C 90 112, 148 82, 206 108 C 154 94, 102 124, 78 180 Z" />
+                </clipPath>
+            </defs>
+
+            <!-- Emblem Geometry (Compass Ring, North Arrow, VA / House + 2x2 Window) -->
+            <g class="vastu-rest-geometry">
+                <!-- Architectural Compass Rings -->
+                <circle cx="106" cy="112" r="76" stroke="var(--vastu-muted)" stroke-width="1.2" opacity="0.45" />
+                <circle cx="106" cy="112" r="64" stroke="var(--vastu-muted)" stroke-width="0.7" opacity="0.3" />
+                <line x1="40" y1="74" x2="172" y2="150" stroke="var(--vastu-muted)" stroke-width="0.6" opacity="0.25" />
+                <line x1="172" y1="74" x2="40" y2="150" stroke="var(--vastu-muted)" stroke-width="0.6" opacity="0.25" />
+
+                <!-- North Compass Needle & 'N' -->
+                <path d="M 106 14 L 111 30 L 106 27 L 101 30 Z" fill="var(--vastu-ink)" />
+                <text x="106" y="42" text-anchor="middle" fill="var(--vastu-ink)" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="800">N</text>
+
+                <!-- VA / House Roof Geometry -->
+                <path d="M 18 92 H 44 L 78 148 L 69 160 L 31 99 H 18 Z" fill="var(--vastu-ink)" />
+                <path d="M 45 99 L 106 49 L 174 138 H 153 L 106 73 L 62 108 Z" fill="var(--vastu-ink)" />
+
+                <!-- 2x2 Window -->
+                <rect x="96" y="90" width="8" height="8" fill="var(--vastu-ink)" />
+                <rect x="107" y="90" width="8" height="8" fill="var(--vastu-ink)" />
+                <rect x="96" y="101" width="8" height="8" fill="var(--vastu-ink)" />
+                <rect x="107" y="101" width="8" height="8" fill="var(--vastu-ink)" />
+
+                <!-- Vertical Divider -->
+                <line x1="224" y1="42" x2="224" y2="174" stroke="var(--vastu-muted)" stroke-width="1.4" opacity="0.45" />
+            </g>
+
+            <!-- Cyan Arc Swoosh (Phase 2 Stroke Reveal + Phase 3 Highlight Sweep) -->
+            <g mask="url(#vastu-arc-reveal-mask)">
+                <path d="M 66 170 C 90 112, 148 82, 206 108 C 154 94, 102 124, 78 180 Z" fill="url(#vastu-cyan-grad)" />
+                <g clip-path="url(#vastu-arc-clip)">
+                    <rect class="vastu-arc-sheen" x="60" y="75" width="70" height="115" fill="url(#vastu-sheen-grad)" />
+                </g>
+            </g>
+
+            <!-- Wordmark: Staggered Text Animation for Vastu, Arc & Tagline -->
+            <g class="vastu-wordmark-group">
+                <text class="vastu-word-vastu" x="244" y="122" fill="var(--vastu-ink)" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="72" font-weight="800" letter-spacing="-2">Vastu</text>
+                <g class="vastu-word-arc">
+                    <text x="448" y="122" fill="url(#vastu-cyan-grad)" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="72" font-weight="800" letter-spacing="-2">Arc</text>
+                    <!-- Signature Dark Navy Swoosh Crossbar on 'A' -->
+                    <path d="M 454 118 Q 478 96 502 96 Q 481 102 460 122 Z" fill="var(--vastu-ink)" />
+                </g>
+                <text class="vastu-word-tagline" x="248" y="154" fill="var(--vastu-ink)" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14.5" font-weight="600">PLAN  •  VISUALIZE  •  ALIGN</text>
+            </g>
+        </svg>
+    </div>
+    <script>
+        (function () {
+            var el = document.getElementById('vastu-arc-preloader');
+            if (!el) return;
+            if (window.__vastuPreloaderPlayed) {
+                el.remove();
+                return;
+            }
+            window.__vastuPreloaderPlayed = true;
+
+            var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            var exitStartMs = reducedMotion ? 350 : 1620;
+            var removeAfterExitMs = reducedMotion ? 160 : 300;
+            var domReady = document.readyState !== 'loading';
+            var animReady = false;
+            var cleaned = false;
+            var exitTimer = null;
+            var removeTimer = null;
+            var failsafeTimer = null;
+
+            function cleanup() {
+                if (cleaned) return;
+                cleaned = true;
+                if (exitTimer) clearTimeout(exitTimer);
+                if (removeTimer) clearTimeout(removeTimer);
+                if (failsafeTimer) clearTimeout(failsafeTimer);
+                document.removeEventListener('DOMContentLoaded', onDomReady);
+                if (document.body) {
+                    document.body.classList.remove('vastu-preloading');
+                }
+                if (el && el.parentNode) el.parentNode.removeChild(el);
+            }
+
+            function tryFinish() {
+                if (!animReady || !domReady || cleaned) return;
+                if (document.body) {
+                    document.body.classList.remove('vastu-preloading');
+                    document.body.classList.add('vastu-app-reveal');
+                }
+                el.classList.add('vastu-preloader-exit');
+                removeTimer = setTimeout(cleanup, removeAfterExitMs);
+            }
+
+            function onDomReady() {
+                domReady = true;
+                tryFinish();
+            }
+
+            if (!domReady) {
+                document.addEventListener('DOMContentLoaded', onDomReady, { once: true });
+            }
+
+            exitTimer = setTimeout(function () {
+                animReady = true;
+                tryFinish();
+            }, exitStartMs);
+
+            failsafeTimer = setTimeout(cleanup, 3200);
+        })();
+    </script>
+
+    <!-- Authentication Shell (Protected Route Gate: Sign In, Sign Up, Forgot/Reset Password, Email Verification, Success) -->
+    <div id="auth-shell" class="hidden fixed inset-0 z-[70] bg-slate-100 flex overflow-y-auto">
+        <!-- Left Architectural Showcase Panel (Desktop) -->
+        <div class="hidden lg:flex lg:w-5/12 bg-[#101D32] text-white flex-col justify-between p-10 relative overflow-hidden">
+            <img src="assets/promo-villa.jpg" alt="Modern Villa Architecture" class="absolute inset-0 w-full h-full object-cover opacity-25">
+            <div class="absolute inset-0 bg-gradient-to-br from-[#101D32]/95 via-[#101D32]/85 to-[#050A0E]/95"></div>
+            <div class="relative z-10 flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-[#050A0E] border border-cyan-400/40 flex items-center justify-center shadow-lg">
+                    <svg class="w-7 h-7" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <path d="M8 26H17L28 44L25 49L12 29H8Z" fill="#F2F5F7"/>
+                        <path d="M18 29L35 13L55 40H48L35 21L23 31Z" fill="#F2F5F7"/>
+                        <path d="M24 50C31 32 45 24 59 31C46 27 33 36 27 53Z" fill="#08D5E8"/>
+                    </svg>
                 </div>
                 <div>
-                    <h1 class="text-lg font-extrabold text-gray-900 leading-tight">Smart Modeler &amp; Vastu Studio</h1>
-                    <p class="text-xs text-gray-500">2D Floor Planner · Elevation Generator · 3D Architectural Modeler</p>
+                    <div class="text-xl font-extrabold tracking-tight">Vastu <span class="text-[#08D5E8]">Arc</span></div>
+                    <div class="text-[10px] tracking-[0.22em] text-slate-300 uppercase font-semibold">Plan · Visualize · Align</div>
                 </div>
             </div>
-            <div class="flex items-center gap-2.5">
-                <label class="px-3.5 py-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer shadow-xs">
-                    <i class="fa-solid fa-file-import text-blue-600"></i> Open .json File
-                    <input type="file" accept=".json" onchange="loadProjectJSON(event)" class="hidden">
-                </label>
-                <button type="button" onclick="createNewProject()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition shadow-md shadow-blue-500/20 cursor-pointer">
-                    <i class="fa-solid fa-plus"></i> Start New Project
-                </button>
+            <div class="relative z-10 space-y-4 max-w-md">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-xs font-bold">
+                    <i class="fa-solid fa-compass"></i> Architectural Intelligence
+                </span>
+                <h2 class="text-3xl font-extrabold leading-tight">Design Your Dream Space with Precision.</h2>
+                <p class="text-sm text-slate-300 leading-relaxed">2D Floor Planning, Real-time 3D Orbit &amp; Walkthroughs, Vastu Compliance, and Cloud Project Sync in one studio.</p>
             </div>
-        </header>
+            <div class="relative z-10 text-xs text-slate-400">Vastu Arc Studio · v1.0.0</div>
+        </div>
 
-        <!-- Main Home Content -->
-        <main class="max-w-6xl w-full mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
-            <!-- Left Column: Create New Project Panel -->
-            <section class="lg:col-span-4">
-                <div class="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm sticky top-24">
-                    <div class="flex items-center gap-2.5 mb-4">
-                        <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-base">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+        <!-- Right Auth Forms Container -->
+        <div class="flex-1 flex flex-col items-center justify-center p-6 sm:p-10">
+            <div class="w-full max-w-md space-y-4">
+                <div id="auth-config-banner" class="hidden p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-2 shadow-xs">
+                    <div class="font-extrabold flex items-center gap-1.5"><i class="fa-solid fa-circle-info text-amber-600"></i> Local Guest Mode Ready (Cloud Auth Optional)</div>
+                    <p class="leading-relaxed">All 2D/3D planning, Vastu analysis, and exports work immediately in <b>Local Guest Mode</b> using browser storage. To enable optional Firebase Cloud Sync locally, copy <code class="bg-amber-100 px-1 rounded">.env.example</code> to <code class="bg-amber-100 px-1 rounded">.env</code> and restart <code class="bg-amber-100 px-1 rounded">server.js</code>.</p>
+                    <button type="button" onclick="continueAsLocalGuest()" class="w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-xs transition cursor-pointer">
+                        <i class="fa-solid fa-user-clock mr-1.5"></i> Continue in Local Guest Mode (No Cloud Auth)
+                    </button>
+                </div>
+
+                <!-- 1. SIGN IN VIEW -->
+                <form id="auth-view-signin" onsubmit="handleSignInSubmit(event)" class="bg-white border border-gray-200 rounded-2xl p-7 shadow-lg space-y-4" novalidate>
+                    <div class="flex items-center gap-2.5 lg:hidden mb-2">
+                        <div class="w-9 h-9 rounded-xl bg-[#101D32] flex items-center justify-center"><span class="text-[#08D5E8] font-extrabold text-sm">VA</span></div>
+                        <span class="text-lg font-extrabold text-gray-900">Vastu <span class="text-[#08D5E8]">Arc</span></span>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-extrabold text-gray-900">Welcome Back</h1>
+                        <p class="text-xs text-gray-500 mt-1">Sign in to access your Vastu Arc projects and 3D workspace</p>
+                    </div>
+                    <div id="auth-view-signin-feedback" class="hidden"></div>
+                    <div>
+                        <label for="signin-email" class="block text-xs font-bold text-gray-700 mb-1">Email Address</label>
+                        <input type="email" id="signin-email" required autocomplete="email" placeholder="architect@example.com" class="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="signin-password" class="block text-xs font-bold text-gray-700">Password</label>
+                            <button type="button" onclick="showAuthView('auth-view-forgot')" class="text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer">Forgot Password?</button>
                         </div>
-                        <div>
-                            <h2 class="text-base font-extrabold text-gray-900">Create New Project</h2>
-                            <p class="text-[11px] text-gray-500">Set up your plot and launch the workspace</p>
+                        <div class="relative">
+                            <input type="password" id="signin-password" required autocomplete="current-password" placeholder="••••••••" class="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100">
+                            <button type="button" onclick="togglePasswordVisibility('signin-password', this)" aria-label="Toggle password visibility" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"><i class="fa-regular fa-eye"></i></button>
                         </div>
                     </div>
+                    <label class="flex items-center gap-2 text-xs text-gray-600 cursor-pointer select-none">
+                        <input type="checkbox" id="signin-remember" checked class="rounded border-gray-300 text-blue-600">
+                        <span>Remember me on this device</span>
+                    </label>
+                    <button type="submit" id="btn-signin-submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-md shadow-blue-500/20 transition cursor-pointer">Sign In</button>
+                    <div class="relative flex items-center py-1"><div class="flex-grow border-t border-gray-200"></div><span class="mx-3 text-[11px] font-bold text-gray-400 uppercase">OR</span><div class="flex-grow border-t border-gray-200"></div></div>
+                    <button type="button" id="btn-signin-google" onclick="handleGoogleAuth('auth-view-signin')" class="w-full py-2.5 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 rounded-xl font-bold text-xs flex items-center justify-center gap-2.5 transition cursor-pointer shadow-xs">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.22 1.18-3.25 0-6-2.19-6.98-5.14H1.01v3.14C3.05 21.2 7.21 24 12 24z"/><path fill="#FBBC05" d="M5.02 14.03c-.25-.74-.39-1.54-.39-2.36 0-.82.14-1.62.39-2.36V6.17H1.01C.37 7.45 0 8.88 0 10.37c0 1.49.37 2.92 1.01 4.2l4.01-3.14z" transform="translate(0 1.63)"/><path fill="#EA4335" d="M12 4.75c1.79 0 3.4.62 4.67 1.82l3.5-3.5C18.07 1.19 15.3 0 12 0 7.21 0 3.05 2.8 1.01 6.86l4.01 3.14C6 6.94 8.75 4.75 12 4.75z"/></svg>
+                        <span>Continue with Google</span>
+                    </button>
+                    <p class="text-center text-xs text-gray-500 pt-1">Don't have an account? <button type="button" onclick="showAuthView('auth-view-signup')" class="font-bold text-blue-600 hover:underline cursor-pointer">Create New Account</button></p>
+                </form>
 
-                    <div class="space-y-4">
+                <!-- 2. SIGN UP VIEW -->
+                <form id="auth-view-signup" onsubmit="handleSignUpSubmit(event)" class="hidden bg-white border border-gray-200 rounded-2xl p-7 shadow-lg space-y-3.5" novalidate>
+                    <div>
+                        <h1 class="text-2xl font-extrabold text-gray-900">Create Account</h1>
+                        <p class="text-xs text-gray-500 mt-1">Start planning 2D &amp; 3D architectural spaces</p>
+                    </div>
+                    <div id="auth-view-signup-feedback" class="hidden"></div>
+                    <div>
+                        <label for="signup-name" class="block text-xs font-bold text-gray-700 mb-1">Full Name</label>
+                        <input type="text" id="signup-name" required autocomplete="name" placeholder="Arjun Sharma" class="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-sm outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label for="signup-email" class="block text-xs font-bold text-gray-700 mb-1">Email Address</label>
+                        <input type="email" id="signup-email" required autocomplete="email" placeholder="architect@example.com" class="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-sm outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label for="signup-password" class="block text-xs font-bold text-gray-700 mb-1">Password</label>
+                        <div class="relative">
+                            <input type="password" id="signup-password" required oninput="updatePasswordStrengthUI('signup-password','signup-pw-bar','signup-pw-label')" autocomplete="new-password" placeholder="At least 8 characters" class="w-full border border-gray-300 rounded-xl px-3.5 py-2 pr-10 text-sm outline-none focus:border-blue-500">
+                            <button type="button" onclick="togglePasswordVisibility('signup-password', this)" aria-label="Toggle password visibility" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"><i class="fa-regular fa-eye"></i></button>
+                        </div>
+                        <div class="mt-1.5 h-1.5 w-full bg-gray-100 rounded-full overflow-hidden"><div id="signup-pw-bar" class="h-full w-0 transition-all"></div></div>
+                        <div id="signup-pw-label" class="text-[10px] text-gray-500 mt-0.5 font-semibold">Enter a strong password (8+ chars)</div>
+                    </div>
+                    <div>
+                        <label for="signup-confirm-password" class="block text-xs font-bold text-gray-700 mb-1">Confirm Password</label>
+                        <div class="relative">
+                            <input type="password" id="signup-confirm-password" required autocomplete="new-password" placeholder="Re-enter password" class="w-full border border-gray-300 rounded-xl px-3.5 py-2 pr-10 text-sm outline-none focus:border-blue-500">
+                            <button type="button" onclick="togglePasswordVisibility('signup-confirm-password', this)" aria-label="Toggle confirm password visibility" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"><i class="fa-regular fa-eye"></i></button>
+                        </div>
+                    </div>
+                    <label class="flex items-start gap-2 text-xs text-gray-600 cursor-pointer">
+                        <input type="checkbox" id="signup-terms" class="mt-0.5 rounded border-gray-300 text-blue-600">
+                        <span>I agree to the Vastu Arc <span class="font-semibold text-gray-800">Terms &amp; Conditions</span> and Privacy Policy.</span>
+                    </label>
+                    <button type="submit" id="btn-signup-submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-md transition cursor-pointer">Create Account</button>
+                    <div class="relative flex items-center py-0.5"><div class="flex-grow border-t border-gray-200"></div><span class="mx-3 text-[11px] font-bold text-gray-400 uppercase">OR</span><div class="flex-grow border-t border-gray-200"></div></div>
+                    <button type="button" id="btn-signup-google" onclick="handleGoogleAuth('auth-view-signup')" class="w-full py-2.5 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer">
+                        <i class="fa-brands fa-google text-red-500"></i> Sign Up with Google
+                    </button>
+                    <p class="text-center text-xs text-gray-500">Already have an account? <button type="button" onclick="showAuthView('auth-view-signin')" class="font-bold text-blue-600 hover:underline cursor-pointer">Sign In</button></p>
+                </form>
+
+                <!-- 3. FORGOT PASSWORD VIEW -->
+                <div id="auth-view-forgot" class="hidden bg-white border border-gray-200 rounded-2xl p-7 shadow-lg space-y-4">
+                    <div>
+                        <h1 class="text-2xl font-extrabold text-gray-900">Forgot Password</h1>
+                        <p class="text-xs text-gray-500 mt-1">Enter your registered email and we'll send a password reset link</p>
+                    </div>
+                    <div id="auth-view-forgot-feedback" class="hidden"></div>
+                    <form id="forgot-form-container" onsubmit="handleForgotPasswordSubmit(event)" class="space-y-4" novalidate>
                         <div>
-                            <label for="new-project-name" class="block text-xs font-bold text-gray-700 mb-1">Project Name</label>
-                            <input type="text" id="new-project-name" placeholder="e.g. Dream Villa, East Facing 30x50" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition">
+                            <label for="forgot-email" class="block text-xs font-bold text-gray-700 mb-1">Registered Email</label>
+                            <input type="email" id="forgot-email" required placeholder="architect@example.com" class="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-blue-500">
                         </div>
+                        <button type="submit" id="btn-forgot-submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm transition cursor-pointer">Send Password Reset Email</button>
+                    </form>
+                    <div id="forgot-sent-confirmation" class="hidden space-y-3 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
+                        <div class="font-bold flex items-center gap-1.5"><i class="fa-solid fa-envelope-circle-check text-emerald-600 text-base"></i> Recovery Email Sent</div>
+                        <p>Check <strong id="forgot-sent-email"></strong> for a link to reset your password.</p>
+                        <button type="button" id="btn-forgot-resend" onclick="resendPasswordResetEmail()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold cursor-pointer">Resend Recovery Email</button>
+                    </div>
+                    <button type="button" onclick="showAuthView('auth-view-signin')" class="w-full text-center text-xs font-bold text-blue-600 hover:underline cursor-pointer"><i class="fa-solid fa-arrow-left mr-1"></i> Back to Sign In</button>
+                </div>
 
-                        <div>
-                            <label for="new-project-type" class="block text-xs font-bold text-gray-700 mb-1">Plot Shape</label>
-                            <select id="new-project-type" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white outline-none focus:border-blue-500">
-                                <option value="proper" selected>Proper (Rectangular)</option>
-                                <option value="tilt">Tilt (4-Wall Irregular)</option>
-                                <option value="polygon">Polygon (Multi-Point)</option>
-                            </select>
+                <!-- 4. RESET PASSWORD VIEW -->
+                <form id="auth-view-reset" onsubmit="handleResetPasswordSubmit(event)" class="hidden bg-white border border-gray-200 rounded-2xl p-7 shadow-lg space-y-4" novalidate>
+                    <div>
+                        <h1 class="text-2xl font-extrabold text-gray-900">Reset Password</h1>
+                        <p class="text-xs text-gray-500 mt-1">Create a new password for <strong id="reset-email-badge" class="text-gray-800">your account</strong></p>
+                    </div>
+                    <div id="auth-view-reset-feedback" class="hidden"></div>
+                    <div>
+                        <label for="reset-password" class="block text-xs font-bold text-gray-700 mb-1">New Password</label>
+                        <div class="relative">
+                            <input type="password" id="reset-password" required oninput="updatePasswordStrengthUI('reset-password','reset-pw-bar','reset-pw-label')" class="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-blue-500">
+                            <button type="button" onclick="togglePasswordVisibility('reset-password', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"><i class="fa-regular fa-eye"></i></button>
                         </div>
-
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label for="new-project-width" class="block text-xs font-bold text-gray-700 mb-1">Width (ft)</label>
-                                <input type="number" id="new-project-width" value="30" min="10" max="500" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500">
-                            </div>
-                            <div>
-                                <label for="new-project-length" class="block text-xs font-bold text-gray-700 mb-1">Length (ft)</label>
-                                <input type="number" id="new-project-length" value="50" min="10" max="500" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500">
-                            </div>
+                        <div class="mt-1.5 h-1.5 w-full bg-gray-100 rounded-full overflow-hidden"><div id="reset-pw-bar" class="h-full w-0 transition-all"></div></div>
+                        <div id="reset-pw-label" class="text-[10px] text-gray-500 mt-0.5 font-semibold">Enter a strong password</div>
+                    </div>
+                    <div>
+                        <label for="reset-confirm-password" class="block text-xs font-bold text-gray-700 mb-1">Confirm New Password</label>
+                        <div class="relative">
+                            <input type="password" id="reset-confirm-password" required class="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-blue-500">
+                            <button type="button" onclick="togglePasswordVisibility('reset-confirm-password', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 cursor-pointer"><i class="fa-regular fa-eye"></i></button>
                         </div>
+                    </div>
+                    <button type="submit" id="btn-reset-submit" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm transition cursor-pointer">Update Password</button>
+                    <button type="button" onclick="showAuthView('auth-view-signin')" class="w-full text-center text-xs font-bold text-gray-500 hover:text-gray-700 cursor-pointer">Back to Sign In</button>
+                </form>
 
-                        <div>
-                            <span class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Quick Plot Presets</span>
-                            <div class="grid grid-cols-3 gap-1.5 text-xs">
-                                <button type="button" onclick="applyNewProjectPreset(25, 40)" class="py-1.5 px-2 bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-blue-300 rounded-lg font-semibold text-gray-700 hover:text-blue-700 transition cursor-pointer">25' × 40'</button>
-                                <button type="button" onclick="applyNewProjectPreset(30, 50)" class="py-1.5 px-2 bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-blue-300 rounded-lg font-semibold text-gray-700 hover:text-blue-700 transition cursor-pointer">30' × 50'</button>
-                                <button type="button" onclick="applyNewProjectPreset(40, 60)" class="py-1.5 px-2 bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-blue-300 rounded-lg font-semibold text-gray-700 hover:text-blue-700 transition cursor-pointer">40' × 60'</button>
-                            </div>
-                        </div>
+                <!-- 5. EMAIL VERIFICATION VIEW -->
+                <div id="auth-view-verify" class="hidden bg-white border border-gray-200 rounded-2xl p-7 shadow-lg space-y-4 text-center">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center text-2xl"><i class="fa-solid fa-envelope-open-text"></i></div>
+                    <div>
+                        <h1 class="text-xl font-extrabold text-gray-900">Verify Your Email</h1>
+                        <p class="text-xs text-gray-500 mt-1">We sent a verification link to <strong id="verify-email-address" class="text-gray-800">your email</strong>. Open your inbox and click the link to activate your account.</p>
+                    </div>
+                    <div id="auth-view-verify-feedback" class="hidden text-left"></div>
+                    <div class="space-y-2 pt-1">
+                        <button type="button" id="btn-verify-refresh" onclick="refreshVerificationStatus()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm transition cursor-pointer">Refresh Verification Status</button>
+                        <button type="button" id="btn-verify-resend" onclick="resendVerificationEmail()" class="w-full py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl font-bold text-xs transition cursor-pointer">Resend Verification Email</button>
+                        <button type="button" onclick="continueToDashboard()" class="w-full py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl font-bold text-xs transition cursor-pointer">Continue to Dashboard</button>
+                    </div>
+                    <button type="button" onclick="signOutUser()" class="text-xs font-bold text-gray-500 hover:text-red-600 cursor-pointer">Sign Out &amp; Use Another Account</button>
+                </div>
 
-                        <button type="button" onclick="createNewProject()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-lg shadow-blue-500/20 transition flex items-center justify-center gap-2 cursor-pointer">
-                            <i class="fa-solid fa-arrow-right-to-bracket"></i> Create &amp; Open Workspace
+                <!-- 6. AUTHENTICATION SUCCESS VIEW -->
+                <div id="auth-view-success" class="hidden bg-white border border-gray-200 rounded-2xl p-7 shadow-lg space-y-4 text-center">
+                    <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-2xl"><i class="fa-solid fa-circle-check"></i></div>
+                    <div>
+                        <h1 class="text-xl font-extrabold text-gray-900">Authentication Successful</h1>
+                        <p class="text-xs text-gray-500 mt-1">Your Vastu Arc session is active and cloud sync is ready.</p>
+                    </div>
+                    <button type="button" onclick="continueToDashboard()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-md transition cursor-pointer">Open Vastu Arc Dashboard</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Home / Projects Dashboard Landing Page (Protected Main Dashboard) -->
+    <div id="home-dashboard" class="hidden fixed inset-0 z-[60] bg-slate-50 flex overflow-hidden">
+        <!-- 1. Left Deep Navy Sidebar (#101D32) -->
+        <aside class="w-60 bg-[#101D32] text-white hidden lg:flex flex-col justify-between p-4 shrink-0 border-r border-slate-800/80">
+            <div class="space-y-6">
+                <!-- Vastu Arc Logo & Tagline -->
+                <div class="flex items-center gap-2.5 px-2 pt-1">
+                    <div class="w-9 h-9 rounded-xl bg-[#050A0E] border border-cyan-400/40 flex items-center justify-center shrink-0">
+                        <svg class="w-6 h-6" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <path d="M8 26H17L28 44L25 49L12 29H8Z" fill="#F2F5F7"/>
+                            <path d="M18 29L35 13L55 40H48L35 21L23 31Z" fill="#F2F5F7"/>
+                            <rect x="31" y="26" width="3.5" height="3.5" fill="#F2F5F7"/>
+                            <rect x="36" y="26" width="3.5" height="3.5" fill="#F2F5F7"/>
+                            <rect x="31" y="31" width="3.5" height="3.5" fill="#F2F5F7"/>
+                            <rect x="36" y="31" width="3.5" height="3.5" fill="#F2F5F7"/>
+                            <path d="M24 50C31 32 45 24 59 31C46 27 33 36 27 53Z" fill="#08D5E8"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="text-base font-extrabold tracking-tight leading-tight">Vastu <span class="text-[#08D5E8]">Arc</span></div>
+                        <div class="text-[9px] text-slate-400 tracking-widest uppercase">Plan · Visualize · Align</div>
+                    </div>
+                </div>
+
+                <!-- Sidebar Navigation -->
+                <nav class="space-y-1" aria-label="Dashboard Navigation">
+                    <button type="button" id="dash-nav-home" onclick="switchDashboardNav('home')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs shadow-md shadow-blue-600/25 transition cursor-pointer">
+                        <i class="fa-solid fa-house w-4 text-center"></i><span>Home</span>
+                    </button>
+                    <button type="button" id="dash-nav-projects" onclick="switchDashboardNav('projects')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 font-semibold text-xs transition cursor-pointer">
+                        <i class="fa-regular fa-folder-open w-4 text-center"></i><span>My Projects</span>
+                    </button>
+                    <button type="button" id="dash-nav-templates" onclick="switchDashboardNav('templates')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 font-semibold text-xs transition cursor-pointer">
+                        <i class="fa-solid fa-table-cells-large w-4 text-center"></i><span>Templates</span>
+                    </button>
+                    <button type="button" id="dash-nav-assets" onclick="switchDashboardNav('assets')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 font-semibold text-xs transition cursor-pointer">
+                        <i class="fa-solid fa-cube w-4 text-center"></i><span>Assets Library</span>
+                    </button>
+                    <button type="button" id="dash-nav-settings" onclick="switchDashboardNav('settings')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 font-semibold text-xs transition cursor-pointer">
+                        <i class="fa-solid fa-gear w-4 text-center"></i><span>Settings</span>
+                    </button>
+                    <button type="button" id="dash-nav-help" onclick="switchDashboardNav('help')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 font-semibold text-xs transition cursor-pointer">
+                        <i class="fa-regular fa-circle-question w-4 text-center"></i><span>Help &amp; Support</span>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Bottom Promotional Architecture Card & Version -->
+            <div class="space-y-3">
+                <div class="rounded-2xl overflow-hidden bg-[#182945] border border-slate-700/70 shadow-lg">
+                    <div class="h-24 w-full overflow-hidden relative">
+                        <img src="assets/promo-villa.jpg" alt="Modern Villa" class="w-full h-full object-cover">
+                        <div class="absolute inset-0 bg-gradient-to-t from-[#182945] via-transparent to-transparent"></div>
+                    </div>
+                    <div class="p-3.5 pt-1 text-center space-y-2">
+                        <div class="text-xs font-extrabold leading-snug text-white">Design Smarter<br>Build Better</div>
+                        <button type="button" onclick="switchDashboardNav('templates')" class="w-full py-1.5 px-3 rounded-lg bg-slate-900/90 hover:bg-blue-600 border border-slate-600/70 text-[11px] font-bold text-white transition cursor-pointer">
+                            Explore Templates <i class="fa-solid fa-arrow-right ml-1"></i>
                         </button>
                     </div>
                 </div>
-            </section>
+                <div class="text-center text-[10px] text-slate-500 font-semibold">v1.0.0</div>
+            </div>
+        </aside>
 
-            <!-- Right Column: Saved Projects Library -->
-            <section class="lg:col-span-8">
-                <div class="flex items-center justify-between mb-4">
-                    <div>
-                        <h2 class="text-base font-extrabold text-gray-900">Your Saved Projects</h2>
-                        <p class="text-xs text-gray-500">Resume working on a saved plan, duplicate it, or export as JSON</p>
+        <!-- Right Main Area (Top Header + Hero + Two-Column Content) -->
+        <div class="flex-1 flex flex-col min-w-0 overflow-y-auto">
+            <!-- 2. Clean White Top Header -->
+            <header class="bg-white/95 backdrop-blur-md border-b border-gray-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 sticky top-0 z-20 shadow-xs">
+                <div class="flex items-center gap-2.5 lg:hidden">
+                    <div class="w-8 h-8 rounded-lg bg-[#101D32] flex items-center justify-center">
+                        <span class="text-[#08D5E8] font-extrabold text-xs">VA</span>
                     </div>
-                    <span id="saved-projects-count" class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">0 Projects</span>
+                    <span class="font-extrabold text-sm text-gray-900">Vastu <span class="text-[#08D5E8]">Arc</span></span>
+                </div>
+                <div class="hidden lg:block text-xs font-semibold text-gray-500">Architectural Workspace Dashboard</div>
+
+                <div class="flex items-center gap-2 sm:gap-2.5">
+                    <button type="button" id="home-theme-toggle" onclick="toggleAppTheme()" class="px-3 py-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-xs" title="Switch Light / Dark Mode">
+                        <i class="fa-solid fa-moon text-indigo-600"></i><span>Dark</span>
+                    </button>
+                    <label class="px-3 py-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-xs">
+                        <i class="fa-solid fa-file-import text-blue-600"></i> <span class="hidden sm:inline">Open JSON File</span>
+                        <input type="file" accept=".json" onchange="loadProjectJSON(event)" class="hidden">
+                    </label>
+                    <button type="button" onclick="createNewProject()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition shadow-md shadow-blue-500/20 cursor-pointer">
+                        <i class="fa-solid fa-plus"></i> <span>Start New Project</span>
+                    </button>
+
+                    <!-- User Profile Dropdown Trigger -->
+                    <div class="relative">
+                        <button type="button" id="user-profile-trigger" onclick="toggleUserProfileDropdown()" class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full border border-gray-200 hover:border-blue-300 bg-white transition cursor-pointer">
+                            <div id="header-user-avatar" class="w-7 h-7 rounded-full bg-[#101D32] flex items-center justify-center overflow-hidden shrink-0">
+                                <span class="text-xs font-extrabold text-white">VA</span>
+                            </div>
+                            <span id="header-user-name" class="hidden md:inline text-xs font-bold text-gray-800 max-w-[100px] truncate">Account</span>
+                            <i class="fa-solid fa-chevron-down text-[10px] text-gray-400"></i>
+                        </button>
+                        <div id="user-profile-dropdown" class="hidden absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded-2xl shadow-xl py-2 z-50 text-xs">
+                            <div class="px-4 py-2 border-b border-gray-100">
+                                <div id="dropdown-user-name" class="font-bold text-gray-900 truncate">Architect</div>
+                                <div id="dropdown-user-email" class="text-[11px] text-gray-500 truncate">Signed in</div>
+                            </div>
+                            <button type="button" onclick="openAccountModal('profile')" class="w-full px-4 py-2 text-left hover:bg-gray-50 text-gray-700 font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-regular fa-user w-4"></i> User Profile</button>
+                            <button type="button" onclick="openAccountModal('settings')" class="w-full px-4 py-2 text-left hover:bg-gray-50 text-gray-700 font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-sliders w-4"></i> Account Settings</button>
+                            <div class="border-t border-gray-100 my-1"></div>
+                            <button type="button" onclick="signOutUser()" class="w-full px-4 py-2 text-left hover:bg-red-50 text-red-600 font-bold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-right-from-bracket w-4"></i> Sign Out</button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Dashboard Body -->
+            <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5 flex-1">
+                <!-- 3. Hero Banner Section -->
+                <section id="dash-hero-banner" class="relative rounded-2xl overflow-hidden border border-gray-200 shadow-sm min-h-[168px] flex items-center bg-gradient-to-r from-sky-50 via-blue-50 to-white">
+                    <img src="assets/hero-villa.jpg" alt="Photorealistic Modern Villa" class="absolute inset-0 w-full h-full object-cover object-right">
+                    <div class="absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-transparent"></div>
+                    <div class="relative z-10 p-6 sm:p-8 max-w-xl space-y-2.5">
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 border border-sky-200 text-sky-700 text-[11px] font-bold shadow-xs">
+                            <i class="fa-solid fa-sparkles text-[#08D5E8]"></i> Welcome to Vastu Arc
+                        </span>
+                        <h2 class="text-2xl sm:text-3xl font-extrabold text-[#101D32] tracking-tight leading-tight">Design Your Dream Space</h2>
+                        <p class="text-xs sm:text-sm text-gray-600">Plan, Visualize and Explore Architectural Ideas with Precision</p>
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                            <span class="px-2.5 py-1 rounded-lg bg-white/90 border border-gray-200 text-[11px] font-bold text-gray-700 flex items-center gap-1.5"><i class="fa-solid fa-layer-group text-blue-600"></i> 2D &amp; 3D Planning</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-white/90 border border-gray-200 text-[11px] font-bold text-gray-700 flex items-center gap-1.5"><i class="fa-regular fa-compass text-cyan-600"></i> Vastu Compliance</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-white/90 border border-gray-200 text-[11px] font-bold text-gray-700 flex items-center gap-1.5"><i class="fa-solid fa-cube text-indigo-600"></i> Realistic Renders</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. Two-Column Dashboard Content -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    <!-- LEFT COLUMN: Create New Project Card -->
+                    <section id="dash-create-col" class="lg:col-span-4">
+                        <div class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm relative overflow-hidden">
+                            <div class="flex items-center gap-2.5 mb-4">
+                                <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center text-base shrink-0">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                </div>
+                                <div>
+                                    <h3 class="text-base font-extrabold text-gray-900">Create New Project</h3>
+                                    <p class="text-[11px] text-gray-500">Set up your plot and launch the workspace</p>
+                                </div>
+                            </div>
+
+                            <div class="space-y-3.5 relative z-10">
+                                <div>
+                                    <label for="new-project-name" class="block text-xs font-bold text-gray-700 mb-1">Project Name</label>
+                                    <input type="text" id="new-project-name" placeholder="e.g. Dream Villa, East Facing 30x50" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition">
+                                </div>
+                                <div>
+                                    <label for="new-project-type" class="block text-xs font-bold text-gray-700 mb-1">Plot Shape</label>
+                                    <select id="new-project-type" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-white outline-none focus:border-blue-500">
+                                        <option value="proper" selected>Proper (Rectangular)</option>
+                                        <option value="tilt">Tilt (4-Wall Irregular)</option>
+                                        <option value="polygon">Polygon (Multi-Point)</option>
+                                    </select>
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="new-project-width" class="block text-xs font-bold text-gray-700 mb-1">Width (ft)</label>
+                                        <input type="number" id="new-project-width" value="30" min="10" max="500" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500">
+                                    </div>
+                                    <div>
+                                        <label for="new-project-length" class="block text-xs font-bold text-gray-700 mb-1">Length (ft)</label>
+                                        <input type="number" id="new-project-length" value="50" min="10" max="500" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-blue-500">
+                                    </div>
+                                </div>
+                                <div>
+                                    <span class="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">Quick Plot Presets</span>
+                                    <div class="grid grid-cols-3 gap-1.5 text-xs">
+                                        <button type="button" onclick="applyNewProjectPreset(25, 40)" class="py-1.5 px-2 bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-blue-300 rounded-lg font-semibold text-gray-700 hover:text-blue-700 transition cursor-pointer">25' × 40'</button>
+                                        <button type="button" onclick="applyNewProjectPreset(30, 50)" class="py-1.5 px-2 bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-blue-300 rounded-lg font-semibold text-gray-700 hover:text-blue-700 transition cursor-pointer">30' × 50'</button>
+                                        <button type="button" onclick="applyNewProjectPreset(40, 60)" class="py-1.5 px-2 bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-blue-300 rounded-lg font-semibold text-gray-700 hover:text-blue-700 transition cursor-pointer">40' × 60'</button>
+                                    </div>
+                                </div>
+                                <button type="button" onclick="createNewProject()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shadow-lg shadow-blue-500/20 transition flex items-center justify-center gap-2 cursor-pointer">
+                                    <i class="fa-solid fa-rocket"></i> Create &amp; Open Workspace <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- RIGHT COLUMN: Your Projects Grid -->
+                    <section id="dash-projects-col" class="lg:col-span-8 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center text-sm"><i class="fa-regular fa-folder-open"></i></div>
+                                <div>
+                                    <h3 class="text-base font-extrabold text-gray-900">Your Projects</h3>
+                                    <p class="text-[11px] text-gray-500">Resume working on your saved plans</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span id="saved-projects-count" class="px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">0 Projects</span>
+                                <button type="button" id="btn-view-all-projects" onclick="toggleViewAllProjects()" class="px-3 py-1 rounded-lg bg-white border border-gray-200 hover:bg-gray-50 text-xs font-bold text-gray-700 cursor-pointer transition">View All <i class="fa-solid fa-arrow-right ml-1"></i></button>
+                            </div>
+                        </div>
+
+                        <div id="saved-projects-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <!-- Dynamically populated by projects.js -->
+                        </div>
+
+                        <div class="text-right pt-2 pr-1 hidden sm:block">
+                            <span class="text-sm italic font-bold text-slate-400">Your Vision... <span class="text-blue-600">Our Design</span></span>
+                        </div>
+                    </section>
                 </div>
 
-                <div id="saved-projects-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <!-- Dynamically populated by projects.js -->
+                <!-- Templates View (Connected to Sidebar 'Templates' & Promo Card) -->
+                <section id="dash-templates-section" class="hidden space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="text-lg font-extrabold text-gray-900">Architectural Plot Templates</h3>
+                            <p class="text-xs text-gray-500">Start immediately with standard Vastu-compliant plot proportions</p>
+                        </div>
+                        <button type="button" onclick="switchDashboardNav('home')" class="px-3 py-1.5 rounded-lg bg-white border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 cursor-pointer">Back to Dashboard</button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="bg-white border border-gray-200 rounded-2xl p-5 space-y-3 shadow-xs">
+                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">1,000 sq.ft · Compact</span>
+                            <h4 class="font-extrabold text-gray-900 text-sm">25' × 40' Vastu Home</h4>
+                            <p class="text-xs text-gray-500">Ideal 2BHK residential layout with front road &amp; setback ready.</p>
+                            <button type="button" onclick="applyNewProjectPreset(25,40); document.getElementById('new-project-name').value='25x40 Vastu Home'; createNewProject();" class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold cursor-pointer">Use Template</button>
+                        </div>
+                        <div class="bg-white border border-gray-200 rounded-2xl p-5 space-y-3 shadow-xs">
+                            <span class="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">1,500 sq.ft · Popular</span>
+                            <h4 class="font-extrabold text-gray-900 text-sm">30' × 50' Modern 3BHK</h4>
+                            <p class="text-xs text-gray-500">Balanced duplex-ready plot with spacious living, kitchen &amp; parking.</p>
+                            <button type="button" onclick="applyNewProjectPreset(30,50); document.getElementById('new-project-name').value='30x50 Modern 3BHK'; createNewProject();" class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold cursor-pointer">Use Template</button>
+                        </div>
+                        <div class="bg-white border border-gray-200 rounded-2xl p-5 space-y-3 shadow-xs">
+                            <span class="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[10px] font-bold">2,400 sq.ft · Luxury</span>
+                            <h4 class="font-extrabold text-gray-900 text-sm">40' × 60' Luxury Villa</h4>
+                            <p class="text-xs text-gray-500">Grand estate plot for multi-floor villas, lift shaft &amp; courtyard.</p>
+                            <button type="button" onclick="applyNewProjectPreset(40,60); document.getElementById('new-project-name').value='40x60 Luxury Villa'; createNewProject();" class="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold cursor-pointer">Use Template</button>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- 7 & 8. User Profile & Account Settings Modal -->
+    <div id="account-modal" class="hidden fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white border border-gray-200 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 bg-[#101D32] text-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-user-shield text-[#08D5E8]"></i>
+                    <h2 class="font-extrabold text-sm">Vastu Arc Account</h2>
                 </div>
-            </section>
-        </main>
+                <button type="button" onclick="closeAccountModal()" class="text-slate-300 hover:text-white cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="px-5 pt-4 flex gap-2 border-b border-gray-100 pb-3">
+                <button type="button" id="btn-tab-profile" onclick="switchAccountTab('profile')" class="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white cursor-pointer">User Profile</button>
+                <button type="button" id="btn-tab-settings" onclick="switchAccountTab('settings')" class="px-4 py-2 rounded-lg text-xs font-bold bg-gray-100 text-gray-700 hover:bg-gray-200 cursor-pointer">Account Settings</button>
+            </div>
+
+            <!-- Tab 1: User Profile -->
+            <div id="account-tab-profile" class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                <div class="flex items-center gap-4 p-3 rounded-xl bg-slate-50 border border-gray-200">
+                    <div id="profile-avatar-large" class="w-14 h-14 rounded-2xl bg-[#101D32] flex items-center justify-center shrink-0 overflow-hidden">
+                        <span class="text-2xl font-extrabold text-white">VA</span>
+                    </div>
+                    <div class="min-w-0">
+                        <div id="profile-full-name-display" class="font-extrabold text-gray-900 text-base truncate">Architect</div>
+                        <div id="profile-email-display" class="text-xs text-gray-500 truncate">user@example.com</div>
+                        <div class="text-[11px] text-gray-400 mt-0.5">Member since <span id="profile-created-display">—</span></div>
+                    </div>
+                </div>
+                <form onsubmit="handleProfileUpdate(event)" class="space-y-2.5">
+                    <label for="profile-edit-name" class="block text-xs font-bold text-gray-700">Edit Full Name</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="profile-edit-name" class="flex-1 border border-gray-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-blue-500">
+                        <button type="submit" id="btn-profile-save" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold cursor-pointer">Save</button>
+                    </div>
+                </form>
+                <form onsubmit="handleChangePasswordSubmit(event)" class="space-y-2.5 pt-3 border-t border-gray-100">
+                    <div class="text-xs font-extrabold text-gray-800">Change Password</div>
+                    <input type="password" id="profile-current-password" placeholder="Current password" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-blue-500">
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="password" id="profile-new-password" placeholder="New password" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-blue-500">
+                        <input type="password" id="profile-confirm-password" placeholder="Confirm password" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs outline-none focus:border-blue-500">
+                    </div>
+                    <button type="submit" id="btn-profile-change-pw" class="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer">Update Password</button>
+                </form>
+            </div>
+
+            <!-- Tab 2: Account Settings -->
+            <div id="account-tab-settings" class="hidden p-5 space-y-4">
+                <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-gray-200">
+                    <div>
+                        <div class="text-xs font-bold text-gray-800">Email Verification Status</div>
+                        <div class="text-[11px] text-gray-500">Required for cloud project ownership</div>
+                    </div>
+                    <span id="settings-verify-badge" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Checking...</span>
+                </div>
+                <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-gray-200">
+                    <div>
+                        <div class="text-xs font-bold text-gray-800">Appearance Mode</div>
+                        <div class="text-[11px] text-gray-500">Switch between Light and Dark studio themes</div>
+                    </div>
+                    <button type="button" onclick="toggleAppTheme()" class="px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-800 hover:bg-gray-100 cursor-pointer">Toggle Theme</button>
+                </div>
+                <div class="flex items-center justify-between p-3 rounded-xl bg-sky-50 border border-sky-200">
+                    <div>
+                        <div class="text-xs font-bold text-sky-900">Link Guest Local Projects</div>
+                        <div class="text-[11px] text-sky-700">Safely sync local browser projects to your cloud UID</div>
+                    </div>
+                    <button type="button" onclick="migrateGuestProjectsToAccount()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold cursor-pointer">Sync Now</button>
+                </div>
+                <button type="button" onclick="signOutUser()" class="w-full py-2.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-bold cursor-pointer"><i class="fa-solid fa-right-from-bracket mr-1.5"></i> Sign Out of Vastu Arc</button>
+            </div>
+        </div>
     </div>
 
     <!-- Sidebar Control Panel (Workspace) -->
-    <div id="workspace-sidebar" class="hidden w-96 bg-white shadow-2xl z-10 flex flex-col h-full border-r border-gray-200 transition-all duration-300 relative">
-        <div class="p-4 bg-blue-600 text-white flex justify-between items-center gap-2">
+    <div id="workspace-sidebar" class="hidden w-[340px] xl:w-96 bg-white shadow-2xl z-10 flex flex-col h-full border-r border-gray-200 transition-all duration-300 relative shrink-0">
+        <div class="p-3.5 bg-[#0b1219] text-white flex justify-between items-center gap-2 border-b border-slate-800">
             <div class="flex items-center gap-2 min-w-0">
-                <button type="button" onclick="goToHomePage()" class="px-2.5 py-1.5 bg-blue-700 hover:bg-blue-800 rounded-lg text-xs font-bold flex items-center gap-1 transition cursor-pointer shrink-0" title="Back to Home & Projects">
-                    <i class="fa-solid fa-house"></i> Home
+                <button type="button" onclick="goToHomePage()" class="px-2.5 py-1.5 bg-[#050A0E] hover:bg-slate-800 border border-cyan-500/40 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shrink-0" title="Back to Vastu Arc Home & Projects">
+                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <path d="M8 26H17L28 44L25 49L12 29H8Z" fill="#F2F5F7"/>
+                        <path d="M18 29L35 13L55 40H48L35 21L23 31Z" fill="#F2F5F7"/>
+                        <path d="M24 50C31 32 45 24 59 31C46 27 33 36 27 53Z" fill="#08D5E8"/>
+                    </svg>
+                    <span>Home</span>
                 </button>
                 <div class="min-w-0">
-                    <h1 class="text-base font-bold leading-tight truncate">Smart Modeler</h1>
-                    <button type="button" onclick="renameCurrentProject()" id="active-project-name-label" class="text-[11px] text-blue-100 hover:text-white underline decoration-dotted truncate max-w-[155px] block text-left cursor-pointer" title="Click to rename project">Untitled Project</button>
+                    <h1 class="text-sm font-extrabold leading-tight truncate tracking-tight">Vastu <span class="text-[#08D5E8]">Arc</span></h1>
+                    <button type="button" onclick="renameCurrentProject()" id="active-project-name-label" class="text-[11px] text-slate-300 hover:text-cyan-300 underline decoration-dotted truncate max-w-[140px] block text-left cursor-pointer" title="Click to rename project">Untitled Project</button>
                 </div>
             </div>
-            <span id="step-indicator" class="bg-blue-800 px-3 py-1 rounded-full text-xs font-semibold shrink-0">Step 1/6</span>
+            <span id="step-indicator" class="bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0">Step 1/6</span>
         </div>
 
-        <div class="p-6 flex-1 overflow-y-auto flex flex-col justify-between" id="steps-container">
+        <div class="p-4 xl:p-5 flex-1 overflow-y-auto flex flex-col justify-between" id="steps-container">
             <div>
                 <!-- Multi-Floor Management Bar -->
                 <div id="floor-nav-bar" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-3 mb-4 shadow-sm flex items-center justify-between">
@@ -492,8 +1076,40 @@
                             </div>
                             <input type="range" id="outer-boundary-height" min="4" max="8" step="0.5" value="5" oninput="updateOuterBoundarySettings()" class="w-full accent-emerald-600 cursor-pointer">
                         </div>
+                        <div class="pt-1 border-t border-emerald-200/80 space-y-2">
+                            <div class="flex items-center justify-between text-[11px] font-semibold text-emerald-900">
+                                <span>Steel Channel Gate Style</span>
+                                <span id="ob-gate-height-badge" class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">5.0 ft</span>
+                            </div>
+                            <select id="ob-gate-style" onchange="updateOuterBoundarySettings()" class="w-full border border-emerald-300 rounded px-2 py-1 text-xs font-semibold bg-white text-emerald-950 outline-none cursor-pointer">
+                                <option value="steel_gate_royal_gold">Steel Channel Gate — Royal Black &amp; Gold</option>
+                                <option value="steel_gate_wood_cnc">Steel Channel Gate — Walnut &amp; Brass CNC</option>
+                                <option value="steel_gate_slatted">Steel Channel Gate — Modern Matte Slatted</option>
+                                <option value="channel">Collapsible Iron Channel Gate</option>
+                            </select>
+                            <div>
+                                <div class="flex items-center justify-between text-[10px] font-semibold text-emerald-800 mb-0.5">
+                                    <span>Gate Opening Mechanism</span>
+                                </div>
+                                <select id="ob-gate-open-type" onchange="updateOuterBoundarySettings()" class="w-full border border-emerald-300 rounded px-2 py-1 text-xs font-semibold bg-white text-emerald-950 outline-none cursor-pointer">
+                                    <option value="double_swing_inward">Double-Leaf Swing (2-Section Inward)</option>
+                                    <option value="single_slide_left">Single Sliding (Retract Left)</option>
+                                    <option value="single_slide_right">Single Sliding (Retract Right)</option>
+                                    <option value="telescopic_2">2-Section Telescopic Sliding</option>
+                                    <option value="telescopic_3">3-Section Telescopic Sliding</option>
+                                    <option value="biparting_slide">Bi-Parting Center-Split Sliding (2-Section)</option>
+                                    <option value="three_section_wicket">3-Section (2-Leaf Main + Pedestrian Wicket)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <div class="flex items-center justify-between text-[10px] font-semibold text-emerald-800 mb-0.5">
+                                    <span>Gate Height (4 – 6 ft)</span>
+                                </div>
+                                <input type="range" id="ob-gate-height" min="4" max="6" step="0.5" value="5" oninput="updateOuterBoundarySettings()" class="w-full accent-emerald-600 cursor-pointer">
+                            </div>
+                        </div>
                         <button type="button" onclick="addOuterBoundaryDoor()" class="w-full py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold transition cursor-pointer">
-                            <i class="fa-solid fa-door-open mr-1"></i> Place Entry Door on Boundary
+                            <i class="fa-solid fa-dungeon mr-1"></i> Place Steel Gate on Boundary
                         </button>
                     </div>
                 </div>
@@ -601,6 +1217,9 @@
                                 <option value="glass_sliding">Sliding Glass Patio Door (5 to 12 ft)</option>
                                 <option value="french_glass">French Glass &amp; Wood Door (3 to 6 ft)</option>
                                 <option value="louvered">Washroom / Louvered UPVC Door (2.25 to 3.5 ft)</option>
+                                <option value="steel_gate_royal_gold">Steel Channel Gate — Royal Black &amp; Gold (4 to 16 ft)</option>
+                                <option value="steel_gate_wood_cnc">Steel Channel Gate — Walnut &amp; Brass CNC (4 to 16 ft)</option>
+                                <option value="steel_gate_slatted">Steel Channel Gate — Modern Matte Slatted (4 to 16 ft)</option>
                                 <option value="channel">Collapsible Channel Gate (3 to 15 ft)</option>
                             </select>
                             <div id="door-width-control" class="flex items-center justify-between gap-2 pt-1">
@@ -842,11 +1461,16 @@
                         <!-- Pre-designed Layout Options -->
                         <div>
                             <label class="block text-[11px] font-bold text-gray-700 mb-1.5">Architectural Layout Type:</label>
-                            <div class="grid grid-cols-5 gap-1" id="stair-layout-selector">
+                            <div class="grid grid-cols-3 gap-1" id="stair-layout-selector">
                                 <button type="button" onclick="selectStairLayout('u_shape')" id="stair-layout-u_shape" class="stair-layout-btn py-1.5 px-0.5 text-center rounded-lg border-2 border-amber-500 bg-white text-amber-900 shadow-xs text-[11px] font-bold transition flex flex-col items-center gap-1 cursor-pointer">
                                     <i class="fa-solid fa-arrow-turn-up text-amber-600 text-xs"></i>
                                     <span>U-Shape</span>
                                     <span class="text-[8px] text-gray-500 font-normal">Open Well</span>
+                                </button>
+                                <button type="button" onclick="selectStairLayout('u_lift')" id="stair-layout-u_lift" class="stair-layout-btn py-1.5 px-0.5 text-center rounded-lg border border-gray-200 bg-white/70 text-gray-600 hover:bg-white shadow-xs text-[11px] font-medium transition flex flex-col items-center gap-1 cursor-pointer">
+                                    <i class="fa-solid fa-elevator text-gray-500 text-xs"></i>
+                                    <span>U + Lift</span>
+                                    <span class="text-[8px] text-gray-500 font-normal">Center Lift</span>
                                 </button>
                                 <button type="button" onclick="selectStairLayout('l_shape')" id="stair-layout-l_shape" class="stair-layout-btn py-1.5 px-0.5 text-center rounded-lg border border-gray-200 bg-white/70 text-gray-600 hover:bg-white shadow-xs text-[11px] font-medium transition flex flex-col items-center gap-1 cursor-pointer">
                                     <i class="fa-solid fa-turn-up text-gray-500 text-xs"></i>
@@ -919,6 +1543,34 @@
                                 </div>
                                 <input type="checkbox" id="stair-split-landing" onchange="toggleStairSplitLanding(this.checked)" class="form-checkbox h-4 w-4 text-amber-600 rounded">
                             </label>
+                        </div>
+
+                        <!-- Center Lift / Adjustable Well Section (for U + Lift) -->
+                        <div id="stair-center-lift-panel" class="hidden p-2.5 bg-sky-50/90 rounded-lg border border-sky-200 space-y-2">
+                            <label class="flex items-center justify-between cursor-pointer">
+                                <div class="flex items-center gap-2">
+                                    <i class="fa-solid fa-elevator text-sky-700 text-xs"></i>
+                                    <div>
+                                        <div class="text-xs font-bold text-sky-900">Install Center Lift</div>
+                                        <div class="text-[10px] text-sky-700">Toggle lift shaft ON / OFF in center well</div>
+                                    </div>
+                                </div>
+                                <input type="checkbox" id="stair-center-lift-toggle" checked onchange="toggleStairCenterLift(this.checked)" class="form-checkbox h-4 w-4 text-sky-600 rounded">
+                            </label>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-sky-900 mb-0.5">Center W (ft)</label>
+                                    <input type="number" id="stair-center-width" value="5.5" min="1.0" max="12.0" step="0.25" onchange="changeStairCenterWidth(this.value)" class="w-full border border-sky-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:border-sky-500">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-sky-900 mb-0.5">Lift D (ft)</label>
+                                    <input type="number" id="stair-center-depth" value="5.5" min="3.0" max="10.0" step="0.25" onchange="changeStairCenterDepth(this.value)" class="w-full border border-sky-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:border-sky-500">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-sky-900 mb-0.5">Rear Steps</label>
+                                    <input type="number" id="stair-rear-steps" value="5" min="2" max="10" step="1" onchange="changeStairRearSteps(this.value)" class="w-full border border-sky-300 rounded px-2 py-1 text-xs font-bold bg-white outline-none focus:border-sky-500" title="Number of steps on the rear flight behind the lift (4–5 typical)">
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Automatic Ceiling/Roof Cutout (Void) Toggle -->
@@ -1818,9 +2470,9 @@
     <!-- Main Workspace Area -->
     <div id="workspace-main" class="hidden flex-1 flex flex-col relative min-w-0">
         <!-- Universal Header Toolbar (Positioned above views so nothing is hidden behind it) -->
-        <div id="universal-header" class="shrink-0 z-20 bg-white border-b border-gray-200 px-2 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shadow-xs">
+        <div id="universal-header" class="shrink-0 z-20 bg-white border-b border-gray-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
             <!-- Left/Primary Tool Controls -->
-            <div class="flex flex-wrap items-center bg-white rounded-lg border border-gray-200 shadow-xs overflow-hidden max-w-full">
+            <div class="flex flex-wrap items-center bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden max-w-full">
                 <button id="btn-save-project" onclick="saveCurrentProject()" class="px-2 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center transition border-r border-emerald-700 cursor-pointer whitespace-nowrap" title="Save Project Progress">
                     <i class="fa-solid fa-floppy-disk mr-1"></i> Save
                 </button>
@@ -1850,9 +2502,13 @@
                     </select>
                     <input type="color" id="topbar-mat-color" value="#ffffff" title="Tint Color (leave white to keep reference color)" class="w-5 h-5 rounded border border-amber-300 bg-white cursor-pointer p-0">
                     <button type="button" onclick="applyTopbarMaterialToSelection()" class="px-1.5 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold cursor-pointer whitespace-nowrap">Apply</button>
+                    <button type="button" onclick="openImportMaterialModal()" class="px-1.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold cursor-pointer whitespace-nowrap" title="Import Custom Texture Material">+ Import</button>
                 </div>
                 <button id="btn-cost-toggle" onclick="toggleCostEstimator()" class="px-2 py-1.5 bg-white text-emerald-700 hover:bg-emerald-50 text-[11px] font-bold flex items-center transition border-r border-gray-200 cursor-pointer whitespace-nowrap" title="Toggle Construction Cost Estimator">
                     <i class="fa-solid fa-calculator mr-1 text-emerald-600"></i> Cost
+                </button>
+                <button id="btn-ai-fix-lighting" onclick="if(typeof aiAutoFixLighting==='function') aiAutoFixLighting();" class="px-2 py-1.5 bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold flex items-center transition border-r border-gray-200 cursor-pointer whitespace-nowrap" title="1-Click AI Auto-Fix Realistic Lighting & Exposure">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1 text-amber-600"></i> AI Lighting
                 </button>
                 <button id="btn-toggle-roof" onclick="toggleRoof()" class="px-2 py-1.5 bg-white text-gray-700 hover:bg-blue-50 hover:text-blue-600 text-[11px] font-bold flex items-center transition border-r border-gray-200 cursor-pointer whitespace-nowrap" title="Toggle 9-Inch Solid Roof Slab">
                     <i class="fa-solid fa-hotel mr-1 text-blue-600"></i> Roof
@@ -1865,6 +2521,9 @@
                 </button>
                 <button id="btn-info-standards" onclick="openArchitecturalStandardsModal()" class="px-2 py-1.5 bg-white text-blue-700 hover:bg-blue-50 text-[11px] font-bold flex items-center transition border-r border-gray-200 cursor-pointer whitespace-nowrap" title="Standard Architectural Room Sizes & Standards Guide (NBC)">
                     <i class="fa-solid fa-circle-info mr-1 text-blue-600"></i> Sizes
+                </button>
+                <button type="button" id="workspace-theme-toggle" onclick="toggleAppTheme()" class="px-2 py-1.5 bg-white text-slate-700 hover:bg-slate-100 text-[11px] font-bold flex items-center gap-1 transition border-r border-gray-200 cursor-pointer whitespace-nowrap" title="Switch Light / Dark Mode">
+                    <i class="fa-solid fa-moon text-indigo-600"></i><span>Dark</span>
                 </button>
                 <div id="floor-cutoff-control" class="flex items-center gap-1 px-2 py-1 bg-white border-r border-gray-200 text-[11px] shrink-0" title="Show 3D floors up to selected floor (hides floors above)">
                     <i class="fa-solid fa-layer-group text-indigo-500 text-[10px]"></i>
@@ -1891,6 +2550,9 @@
                 <button id="btn-screenshot-3d" onclick="capture3DScreenshot()" class="px-2 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center transition border-r border-gray-200 cursor-pointer whitespace-nowrap" title="Capture 3D Screenshot from Current Camera View">
                     <i class="fa-solid fa-camera mr-1"></i> 3D Snap
                 </button>
+                <button id="btn-hd-quality" onclick="toggleHDMode()" class="px-2 py-1.5 bg-white text-slate-700 hover:bg-cyan-50 text-[11px] font-bold flex items-center transition border-r border-gray-200 cursor-pointer whitespace-nowrap" title="Toggle HD Realistic Textures, 4K Shadows & HiDPI Rendering">
+                    <i class="fa-solid fa-sparkles mr-1 text-cyan-600"></i> HD
+                </button>
                 <button id="btn-camera-studio" onclick="toggleCameraStudio()" class="px-2 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-bold flex items-center transition border-r border-gray-200 cursor-pointer whitespace-nowrap" title="Camera Setup, Live Preview &amp; Walkthrough Video Export">
                     <i class="fa-solid fa-video mr-1"></i> Cameras
                 </button>
@@ -1909,6 +2571,12 @@
                 </button>
                 <button id="view-elevation" onclick="switchView('elevation')" class="px-2.5 py-1.5 bg-white text-indigo-700 hover:bg-indigo-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap" title="Architectural 2D Elevation & Section Views">
                     <i class="fa-solid fa-building mr-1 text-indigo-600"></i> Elevations
+                </button>
+                <button id="view-elevation-studio" onclick="switchView('elevation_studio')" class="px-2.5 py-1.5 bg-white text-cyan-700 hover:bg-cyan-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap" title="Open 3D Elevation Studio (Curves, Arches, Balconies, Facades)">
+                    <i class="fa-solid fa-compass-drafting mr-1 text-[#08D5E8]"></i> 3D Studio
+                </button>
+                <button id="view-modeling-studio" onclick="switchView('modeling_studio')" class="px-2.5 py-1.5 bg-white text-amber-700 hover:bg-amber-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap" title="Open Maya-Style Polygon & Curve Modeling Studio">
+                    <i class="fa-solid fa-cubes mr-1 text-amber-500"></i> Modeling
                 </button>
                 <button id="view-3d" onclick="switchView('3d')" class="px-2.5 py-1.5 bg-white text-gray-600 hover:bg-gray-50 border-l border-gray-200 text-[11px] font-bold flex items-center transition cursor-pointer whitespace-nowrap">
                     <i class="fa-solid fa-cube mr-1"></i> 3D Orbit
@@ -2354,7 +3022,7 @@
             </div>
 
             <!-- Photoshop-Style Dedicated Right-Side Object Properties & Actions Panel -->
-            <div id="photoshop-inspector-panel" class="hidden absolute top-4 right-4 z-30 w-72 bg-slate-900/95 text-slate-100 border border-slate-700/80 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto overflow-hidden select-none">
+            <div id="photoshop-inspector-panel" class="hidden absolute top-4 right-20 z-30 w-72 bg-slate-900/95 text-slate-100 border border-slate-700/80 rounded-2xl shadow-2xl backdrop-blur-md pointer-events-auto overflow-hidden select-none">
                 <div class="px-3.5 py-2.5 bg-slate-800/90 border-b border-slate-700/80 flex items-center justify-between">
                     <div class="flex items-center gap-2 min-w-0">
                         <div id="ps-inspector-icon" class="w-7 h-7 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center text-xs shrink-0">
@@ -2396,6 +3064,209 @@
                     <span class="absolute right-1 top-1/2 -translate-y-1/2">E</span>
                     <span class="absolute left-1 top-1/2 -translate-y-1/2">W</span>
                     <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 bg-gray-300 rounded-full"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3D Elevation Studio Workspace (CAD Modeling, Curves, Arches, Balconies & Facades) -->
+        <div id="elevation-studio-view" class="flex-1 hidden flex-col bg-slate-950 text-slate-100 overflow-hidden select-none">
+            <!-- Studio Top CAD Toolbar -->
+            <div class="h-11 bg-[#101D32] border-b border-slate-800 px-3 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="switchView('3d')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer" title="Restore Sidebar &amp; Return to 3D Orbit"><i class="fa-solid fa-arrow-left mr-1"></i>2D/3D</button>
+                    <span class="text-xs font-extrabold text-[#08D5E8] tracking-tight mr-1 flex items-center gap-1.5"><i class="fa-solid fa-compass-drafting"></i> 3D Studio</span>
+                    <button type="button" onclick="ElevationStudio.undo()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold cursor-pointer" title="Undo"><i class="fa-solid fa-rotate-left"></i></button>
+                    <button type="button" onclick="ElevationStudio.redo()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold cursor-pointer" title="Redo"><i class="fa-solid fa-rotate-right"></i></button>
+                    <div class="h-4 w-px bg-slate-700 mx-1"></div>
+                    <button type="button" id="es-xform-move" onclick="ElevationStudio.setTransformMode('move')" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold cursor-pointer" title="Unity Move Tool (W) - Drag Green Arrow for Up/Down">Move (W)</button>
+                    <button type="button" id="es-xform-rotate" onclick="ElevationStudio.setTransformMode('rotate')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer" title="Unity Rotate Tool (E)">Rotate (E)</button>
+                    <button type="button" id="es-xform-scale" onclick="ElevationStudio.setTransformMode('scale')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-[11px] font-semibold cursor-pointer" title="Unity Scale Tool (R)">Scale (R)</button>
+                    <div class="h-4 w-px bg-slate-700 mx-1"></div>
+                    <button type="button" id="es-snap-btn" onclick="ElevationStudio.toggleSnap()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-cyan-300 cursor-pointer">Snap: ON</button>
+                    <button type="button" onclick="ElevationStudio.toggleGrid()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold cursor-pointer">Grid</button>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" onclick="ElevationStudio.setView('front')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold cursor-pointer">Front</button>
+                    <button type="button" onclick="ElevationStudio.setView('back')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold cursor-pointer">Back</button>
+                    <button type="button" onclick="ElevationStudio.setView('left')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold cursor-pointer">Left</button>
+                    <button type="button" onclick="ElevationStudio.setView('right')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold cursor-pointer">Right</button>
+                    <button type="button" onclick="ElevationStudio.setView('top')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold cursor-pointer">Top</button>
+                    <button type="button" onclick="ElevationStudio.setView('perspective')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold cursor-pointer">Persp</button>
+                    <button type="button" onclick="ElevationStudio.setView('orthographic')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold cursor-pointer">Ortho</button>
+                    <button type="button" onclick="ElevationStudio.setView('fit')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-cyan-300 cursor-pointer">Fit</button>
+                    <button type="button" onclick="ElevationStudio.setView('focus')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-cyan-300 cursor-pointer">Focus</button>
+                    <div class="h-4 w-px bg-slate-700 mx-1"></div>
+                    <button type="button" onclick="ElevationStudio.cycleLighting()" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold cursor-pointer"><i class="fa-solid fa-sun mr-1"></i><span id="es-light-label">Daylight</span></button>
+                    <button type="button" onclick="ElevationStudio.importToMain()" class="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-[#050A0E] text-[10px] font-extrabold cursor-pointer" title="Import all Elevation Studio models into main 3D house"><i class="fa-solid fa-file-import mr-1"></i>Import to Main</button>
+                    <button type="button" onclick="ElevationStudio.exportPNG()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer"><i class="fa-solid fa-camera mr-1"></i>Export</button>
+                </div>
+            </div>
+
+            <!-- Main 3-Pane CAD Workspace -->
+            <div class="flex-1 flex min-h-0">
+                <!-- Left Toolbar: Compact 15 Functional Modeling Tools -->
+                <div class="w-32 bg-[#0b1219] border-r border-slate-800 p-1.5 overflow-y-auto space-y-0.5 shrink-0">
+                    <div class="text-[9px] font-bold text-slate-500 uppercase tracking-wider px-2 py-1">Modeling Tools</div>
+                    <button type="button" data-tool="select" onclick="ElevationStudio.setTool('select')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl bg-blue-600 text-white text-[11px] font-bold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-arrow-pointer w-4"></i> Select</button>
+                    <button type="button" data-tool="cube" onclick="ElevationStudio.setTool('cube')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-cube w-4 text-cyan-400"></i> Cube</button>
+                    <button type="button" data-tool="wall" onclick="ElevationStudio.setTool('wall')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-border-all w-4"></i> Wall</button>
+                    <button type="button" data-tool="slab" onclick="ElevationStudio.setTool('slab')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-layer-group w-4"></i> Slab</button>
+                    <button type="button" data-tool="column" onclick="ElevationStudio.setTool('column')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-columns w-4"></i> Column</button>
+                    <button type="button" data-tool="balcony" onclick="ElevationStudio.setTool('balcony')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-circle-half-stroke w-4 text-cyan-400"></i> Curved Balcony</button>
+                    <button type="button" data-tool="curve" onclick="ElevationStudio.setTool('curve')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-bezier-curve w-4 text-cyan-400"></i> Freeform Curve</button>
+                    <button type="button" data-tool="arch" onclick="ElevationStudio.setTool('arch')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-archway w-4 text-amber-400"></i> Arch</button>
+                    <button type="button" data-tool="window" onclick="ElevationStudio.setTool('window')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-regular fa-window-maximize w-4"></i> Window</button>
+                    <button type="button" data-tool="door" onclick="ElevationStudio.setTool('door')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-door-open w-4"></i> Door</button>
+                    <button type="button" data-tool="roof" onclick="ElevationStudio.setTool('roof')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-warehouse w-4"></i> Roof / Pergola</button>
+                    <button type="button" data-tool="projection" onclick="ElevationStudio.setTool('projection')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-shapes w-4"></i> Projection</button>
+                    <button type="button" data-tool="panel" onclick="ElevationStudio.setTool('panel')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-table-cells w-4"></i> Facade Panel</button>
+                    <button type="button" data-tool="louver" onclick="ElevationStudio.setTool('louver')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-bars w-4"></i> Louvers</button>
+                    <button type="button" data-tool="material" onclick="ElevationStudio.setTool('material')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-palette w-4 text-amber-400"></i> Materials</button>
+                    <button type="button" data-tool="lighting" onclick="ElevationStudio.setTool('lighting')" class="es-tool-btn w-full px-2.5 py-2 rounded-xl text-slate-300 hover:bg-white/10 text-[11px] font-semibold flex items-center gap-2 cursor-pointer"><i class="fa-solid fa-lightbulb w-4 text-yellow-300"></i> Lighting</button>
+                </div>
+
+                <!-- Central Three.js Viewport -->
+                <div id="es-viewport" class="flex-1 relative bg-slate-900 overflow-hidden"></div>
+
+                <!-- Right Properties Panel -->
+                <div class="w-64 bg-[#0b1219] border-l border-slate-800 p-3 overflow-y-auto shrink-0">
+                    <div class="text-[10px] font-extrabold text-cyan-400 uppercase tracking-wider pb-2 mb-2 border-b border-slate-800">Element Properties</div>
+                    <div id="es-properties-body"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Professional Maya-Style 3D Polygon & Curve Modeling Studio -->
+        <div id="modeling-studio-view" class="flex-1 hidden flex-col bg-slate-950 text-slate-100 overflow-hidden select-none">
+            <!-- Top CAD Menu & Component Bar -->
+            <div class="h-11 bg-[#101D32] border-b border-slate-800 px-3 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="switchView('3d')" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer"><i class="fa-solid fa-arrow-left mr-1"></i>3D Orbit</button>
+                    <span class="text-xs font-extrabold text-amber-400 tracking-tight mr-1 flex items-center gap-1"><i class="fa-solid fa-cubes"></i> Modeling</span>
+                    <button type="button" onclick="ModelingStudio.undo()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold cursor-pointer" title="Undo"><i class="fa-solid fa-rotate-left"></i></button>
+                    <button type="button" onclick="ModelingStudio.redo()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold cursor-pointer" title="Redo"><i class="fa-solid fa-rotate-right"></i></button>
+                    <div class="h-4 w-px bg-slate-700 mx-0.5"></div>
+                    <button type="button" data-mode="object" onclick="ModelingStudio.setComponentMode('object')" class="ms-comp-btn px-2.5 py-1 rounded bg-cyan-500 text-[#050A0E] text-[10px] font-extrabold cursor-pointer">Object</button>
+                    <button type="button" data-mode="vertex" onclick="ModelingStudio.setComponentMode('vertex')" class="ms-comp-btn px-2.5 py-1 rounded bg-slate-800 text-slate-300 hover:text-white text-[10px] font-bold cursor-pointer">Vertex</button>
+                    <button type="button" data-mode="edge" onclick="ModelingStudio.setComponentMode('edge')" class="ms-comp-btn px-2.5 py-1 rounded bg-slate-800 text-slate-300 hover:text-white text-[10px] font-bold cursor-pointer">Edge</button>
+                    <button type="button" data-mode="face" onclick="ModelingStudio.setComponentMode('face')" class="ms-comp-btn px-2.5 py-1 rounded bg-slate-800 text-slate-300 hover:text-white text-[10px] font-bold cursor-pointer">Face</button>
+                    <div class="h-4 w-px bg-slate-700 mx-0.5"></div>
+                    <button type="button" id="ms-xf-move" onclick="ModelingStudio.setTransformMode('move')" class="px-2 py-1 rounded bg-blue-600 text-white text-[10px] font-bold cursor-pointer">W</button>
+                    <button type="button" id="ms-xf-rotate" onclick="ModelingStudio.setTransformMode('rotate')" class="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[10px] font-semibold cursor-pointer">E</button>
+                    <button type="button" id="ms-xf-scale" onclick="ModelingStudio.setTransformMode('scale')" class="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[10px] font-semibold cursor-pointer">R</button>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" id="ms-snap-btn" onclick="ModelingStudio.toggleSnap()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-cyan-300 cursor-pointer">Snap: ON</button>
+                    <button type="button" id="ms-soft-btn" onclick="ModelingStudio.toggleSoftSelect()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 cursor-pointer">SoftSel: OFF</button>
+                    <button type="button" id="ms-meas-btn" onclick="ModelingStudio.toggleMeasure()" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 cursor-pointer"><i class="fa-solid fa-ruler mr-1"></i>Measure</button>
+                    <select onchange="ModelingStudio.setShadingMode(this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-[10px] text-white font-bold">
+                        <option value="wire_shaded" selected>Wire + Shaded</option>
+                        <option value="shaded">Shaded</option>
+                        <option value="wireframe">Wireframe</option>
+                        <option value="xray">X-Ray</option>
+                        <option value="smooth">Smooth Preview</option>
+                    </select>
+                    <select onchange="ModelingStudio.setCameraView(this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-[10px] text-white font-bold">
+                        <option value="persp" selected>Persp</option>
+                        <option value="front">Front</option>
+                        <option value="back">Back</option>
+                        <option value="left">Left</option>
+                        <option value="right">Right</option>
+                        <option value="top">Top</option>
+                        <option value="focus">Focus (F)</option>
+                    </select>
+                    <select onchange="ModelingStudio.setUnit(this.value)" class="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-[10px] text-white font-bold">
+                        <option value="ft" selected>ft</option>
+                        <option value="m">m</option>
+                        <option value="cm">cm</option>
+                        <option value="mm">mm</option>
+                        <option value="in">in</option>
+                    </select>
+                    <button type="button" onclick="ModelingStudio.syncToMainOrbit()" class="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-[#050A0E] text-[10px] font-extrabold cursor-pointer"><i class="fa-solid fa-file-import mr-1"></i>Sync to 3D Orbit</button>
+                </div>
+            </div>
+
+            <!-- 3-Pane Maya Workspace -->
+            <div class="flex-1 flex min-h-0">
+                <!-- Left Modeling Tools + Outliner -->
+                <div class="w-56 bg-[#0b1219] border-r border-slate-800 flex flex-col min-h-0 shrink-0">
+                    <div class="flex-1 overflow-y-auto p-2 space-y-2.5">
+                        <div>
+                            <div class="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1">Create Primitives</div>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="ModelingStudio.addPrimitive('cube')" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-blue-600 text-[10px] font-bold text-left cursor-pointer"><i class="fa-solid fa-cube text-cyan-400 mr-1"></i>Cube</button>
+                                <button type="button" onclick="ModelingStudio.addPrimitive('wall')" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-blue-600 text-[10px] font-bold text-left cursor-pointer"><i class="fa-solid fa-border-all text-cyan-400 mr-1"></i>Wall</button>
+                                <button type="button" onclick="ModelingStudio.addPrimitive('cylinder')" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-blue-600 text-[10px] font-bold text-left cursor-pointer"><i class="fa-solid fa-database text-cyan-400 mr-1"></i>Cylinder</button>
+                                <button type="button" onclick="ModelingStudio.addPrimitive('sphere')" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-blue-600 text-[10px] font-bold text-left cursor-pointer"><i class="fa-solid fa-circle text-cyan-400 mr-1"></i>Sphere</button>
+                                <button type="button" onclick="ModelingStudio.addPrimitive('plane')" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-blue-600 text-[10px] font-bold text-left cursor-pointer"><i class="fa-solid fa-square text-cyan-400 mr-1"></i>Plane</button>
+                                <button type="button" onclick="ModelingStudio.addPrimitive('arch')" class="py-1.5 px-2 rounded bg-slate-800 hover:bg-blue-600 text-[10px] font-bold text-left cursor-pointer"><i class="fa-solid fa-archway text-amber-400 mr-1"></i>Arch</button>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1">Edit Mesh (Topology)</div>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="ModelingStudio.runOp('extrude',{distance:1})" class="py-1 px-2 rounded bg-slate-800 hover:bg-orange-600 text-[10px] font-bold text-left cursor-pointer">Extrude</button>
+                                <button type="button" onclick="ModelingStudio.runOp('inset',{inset:0.25})" class="py-1 px-2 rounded bg-slate-800 hover:bg-orange-600 text-[10px] font-bold text-left cursor-pointer">Inset</button>
+                                <button type="button" onclick="ModelingStudio.runOp('bevel',{width:0.25,segments:2})" class="py-1 px-2 rounded bg-slate-800 hover:bg-orange-600 text-[10px] font-bold text-left cursor-pointer">Bevel</button>
+                                <button type="button" onclick="ModelingStudio.runOp('edge_loop')" class="py-1 px-2 rounded bg-slate-800 hover:bg-orange-600 text-[10px] font-bold text-left cursor-pointer">Edge Loop</button>
+                                <button type="button" onclick="ModelingStudio.runOp('poke')" class="py-1 px-2 rounded bg-slate-800 hover:bg-orange-600 text-[10px] font-bold text-left cursor-pointer">Poke Face</button>
+                                <button type="button" onclick="ModelingStudio.runOp('fill_hole')" class="py-1 px-2 rounded bg-slate-800 hover:bg-orange-600 text-[10px] font-bold text-left cursor-pointer">Fill Hole</button>
+                                <button type="button" onclick="ModelingStudio.runOp('merge_verts')" class="py-1 px-2 rounded bg-slate-800 hover:bg-orange-600 text-[10px] font-bold text-left cursor-pointer">Merge</button>
+                                <button type="button" onclick="ModelingStudio.runOp('collapse')" class="py-1 px-2 rounded bg-slate-800 hover:bg-orange-600 text-[10px] font-bold text-left cursor-pointer">Collapse</button>
+                                <button type="button" onclick="ModelingStudio.runOp('separate')" class="py-1 px-2 rounded bg-slate-800 hover:bg-orange-600 text-[10px] font-bold text-left cursor-pointer">Separate</button>
+                                <button type="button" onclick="ModelingStudio.combineSelected()" class="py-1 px-2 rounded bg-slate-800 hover:bg-orange-600 text-[10px] font-bold text-left cursor-pointer">Combine</button>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1">CSG Booleans (2 Objs)</div>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="ModelingStudio.runBoolean('difference')" class="py-1 px-2 rounded bg-slate-800 hover:bg-indigo-600 text-[10px] font-bold cursor-pointer">Difference</button>
+                                <button type="button" onclick="ModelingStudio.runBoolean('union')" class="py-1 px-2 rounded bg-slate-800 hover:bg-indigo-600 text-[10px] font-bold cursor-pointer">Union</button>
+                                <button type="button" onclick="ModelingStudio.runBoolean('intersection')" class="py-1 px-2 rounded bg-slate-800 hover:bg-indigo-600 text-[10px] font-bold cursor-pointer">Intersect</button>
+                                <button type="button" onclick="ModelingStudio.runBoolean('slice')" class="py-1 px-2 rounded bg-slate-800 hover:bg-indigo-600 text-[10px] font-bold cursor-pointer">Slice</button>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1">Curves &amp; Surfaces</div>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="ModelingStudio.createCurveSurfacePreset('revolve')" class="py-1 px-2 rounded bg-slate-800 hover:bg-cyan-600 text-[10px] font-bold cursor-pointer">Revolve</button>
+                                <button type="button" onclick="ModelingStudio.createCurveSurfacePreset('extrude_curve')" class="py-1 px-2 rounded bg-slate-800 hover:bg-cyan-600 text-[10px] font-bold cursor-pointer">Wave Extrude</button>
+                                <button type="button" onclick="ModelingStudio.createCurveSurfacePreset('loft')" class="py-1 px-2 rounded bg-slate-800 hover:bg-cyan-600 text-[10px] font-bold cursor-pointer">Loft</button>
+                                <button type="button" onclick="ModelingStudio.createCurveSurfacePreset('sweep')" class="py-1 px-2 rounded bg-slate-800 hover:bg-cyan-600 text-[10px] font-bold cursor-pointer">Sweep</button>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-1">Subdivide &amp; Deform</div>
+                            <div class="grid grid-cols-2 gap-1">
+                                <button type="button" onclick="ModelingStudio.runOp('subdivide')" class="py-1 px-2 rounded bg-slate-800 hover:bg-emerald-600 text-[10px] font-bold cursor-pointer">Smooth Subdiv</button>
+                                <button type="button" onclick="ModelingStudio.runOp('mirror_x')" class="py-1 px-2 rounded bg-slate-800 hover:bg-emerald-600 text-[10px] font-bold cursor-pointer">Mirror X</button>
+                                <button type="button" onclick="ModelingStudio.runOp('bend')" class="py-1 px-2 rounded bg-slate-800 hover:bg-emerald-600 text-[10px] font-bold cursor-pointer">Bend</button>
+                                <button type="button" onclick="ModelingStudio.runOp('twist')" class="py-1 px-2 rounded bg-slate-800 hover:bg-emerald-600 text-[10px] font-bold cursor-pointer">Twist</button>
+                                <button type="button" onclick="ModelingStudio.runOp('flare')" class="py-1 px-2 rounded bg-slate-800 hover:bg-emerald-600 text-[10px] font-bold cursor-pointer">Flare</button>
+                                <button type="button" onclick="ModelingStudio.runOp('cleanup')" class="py-1 px-2 rounded bg-slate-800 hover:bg-emerald-600 text-[10px] font-bold cursor-pointer">Cleanup</button>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Outliner -->
+                    <div class="h-44 border-t border-slate-800 p-2 flex flex-col shrink-0 bg-[#080e14]">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-[10px] font-extrabold text-cyan-400 uppercase tracking-wider">Outliner</span>
+                            <div class="flex gap-1">
+                                <button type="button" onclick="ModelingStudio.duplicateSelected()" class="text-[10px] text-slate-400 hover:text-white px-1" title="Duplicate"><i class="fa-regular fa-clone"></i></button>
+                                <button type="button" onclick="ModelingStudio.deleteSelectedObjects()" class="text-[10px] text-red-400 hover:text-red-300 px-1" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                            </div>
+                        </div>
+                        <div id="ms-outliner-list" class="flex-1 overflow-y-auto space-y-0.5"></div>
+                    </div>
+                </div>
+
+                <!-- Central Viewport -->
+                <div id="ms-viewport" class="flex-1 relative bg-slate-900 overflow-hidden"></div>
+
+                <!-- Right Attribute Editor -->
+                <div class="w-64 bg-[#0b1219] border-l border-slate-800 p-3 overflow-y-auto shrink-0">
+                    <div class="text-[10px] font-extrabold text-amber-400 uppercase tracking-wider pb-2 mb-2 border-b border-slate-800">Attribute Editor</div>
+                    <div id="ms-attr-body"></div>
                 </div>
             </div>
         </div>
@@ -2480,6 +3351,7 @@
                             <div id="sun-phase-display" class="text-[10px] font-semibold text-amber-300 uppercase tracking-wider">NOON</div>
                         </div>
                     </div>
+                    <button type="button" onclick="if(typeof aiAutoFixLighting==='function') aiAutoFixLighting();" class="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold cursor-pointer mr-1"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>AI Fix</button>
                     <button type="button" onclick="toggleSunMenu(false)" class="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-xmark text-xs"></i></button>
                 </div>
 
@@ -2554,15 +3426,15 @@
                 </div>
                 <div class="grid grid-cols-[auto_auto_auto] gap-1 items-center shrink-0">
                     <div></div>
-                    <button type="button" onclick="nudge3DObject('back')" class="px-2 h-6 flex items-center justify-center gap-1 bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-600 rounded border border-gray-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0" title="Move Back (Away from Camera)"><i class="fa-solid fa-arrow-up"></i><span>Back</span></button>
+                    <button type="button" onpointerdown="startSmoothNudge('back')" onpointerup="stopSmoothNudge()" onpointerleave="stopSmoothNudge()" onpointercancel="stopSmoothNudge()" class="px-2 h-6 flex items-center justify-center gap-1 bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-600 rounded border border-gray-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 select-none" title="Hold for Smooth Move Back / Click for Step"><i class="fa-solid fa-arrow-up"></i><span>Back</span></button>
                     <div></div>
-                    <button type="button" onclick="nudge3DObject('left')" class="px-2 h-6 flex items-center justify-center gap-1 bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-600 rounded border border-gray-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0" title="Move Left (-X)"><i class="fa-solid fa-arrow-left"></i><span>Left</span></button>
-                    <button type="button" onclick="nudge3DObject('front')" class="px-2 h-6 flex items-center justify-center gap-1 bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-600 rounded border border-gray-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0" title="Move Front (Toward Camera)"><i class="fa-solid fa-arrow-down"></i><span>Front</span></button>
-                    <button type="button" onclick="nudge3DObject('right')" class="px-2 h-6 flex items-center justify-center gap-1 bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-600 rounded border border-gray-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0" title="Move Right (+X)"><span>Right</span><i class="fa-solid fa-arrow-right"></i></button>
+                    <button type="button" onpointerdown="startSmoothNudge('left')" onpointerup="stopSmoothNudge()" onpointerleave="stopSmoothNudge()" onpointercancel="stopSmoothNudge()" class="px-2 h-6 flex items-center justify-center gap-1 bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-600 rounded border border-gray-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 select-none" title="Hold for Smooth Move Left / Click for Step"><i class="fa-solid fa-arrow-left"></i><span>Left</span></button>
+                    <button type="button" onpointerdown="startSmoothNudge('front')" onpointerup="stopSmoothNudge()" onpointerleave="stopSmoothNudge()" onpointercancel="stopSmoothNudge()" class="px-2 h-6 flex items-center justify-center gap-1 bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-600 rounded border border-gray-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 select-none" title="Hold for Smooth Move Front / Click for Step"><i class="fa-solid fa-arrow-down"></i><span>Front</span></button>
+                    <button type="button" onpointerdown="startSmoothNudge('right')" onpointerup="stopSmoothNudge()" onpointerleave="stopSmoothNudge()" onpointercancel="stopSmoothNudge()" class="px-2 h-6 flex items-center justify-center gap-1 bg-gray-50 hover:bg-blue-50 text-gray-700 hover:text-blue-600 rounded border border-gray-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 select-none" title="Hold for Smooth Move Right / Click for Step"><span>Right</span><i class="fa-solid fa-arrow-right"></i></button>
                 </div>
                 <div class="flex flex-col gap-1 pl-2 border-l border-gray-200 shrink-0">
-                    <button type="button" onclick="nudge3DObject('up')" class="px-2 h-6 flex items-center justify-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded border border-emerald-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0" title="Move Up (+Y)"><i class="fa-solid fa-angles-up"></i><span>Up</span></button>
-                    <button type="button" onclick="nudge3DObject('down')" class="px-2 h-6 flex items-center justify-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded border border-amber-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0" title="Move Down (-Y)"><i class="fa-solid fa-angles-down"></i><span>Down</span></button>
+                    <button type="button" onpointerdown="startSmoothNudge('up')" onpointerup="stopSmoothNudge()" onpointerleave="stopSmoothNudge()" onpointercancel="stopSmoothNudge()" class="px-2 h-6 flex items-center justify-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded border border-emerald-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 select-none" title="Hold for Smooth Move Up / Click for Step"><i class="fa-solid fa-angles-up"></i><span>Up</span></button>
+                    <button type="button" onpointerdown="startSmoothNudge('down')" onpointerup="stopSmoothNudge()" onpointerleave="stopSmoothNudge()" onpointercancel="stopSmoothNudge()" class="px-2 h-6 flex items-center justify-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-700 rounded border border-amber-200 text-[10px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 select-none" title="Hold for Smooth Move Down / Click for Step"><i class="fa-solid fa-angles-down"></i><span>Down</span></button>
                 </div>
             </div>
 
@@ -2603,6 +3475,15 @@
             <!-- Door & Window 3D Controls -->
             <div id="gizmo-opening-controls" class="hidden flex items-center gap-1.5 pl-2 border-l border-gray-200">
                 <select id="g-opening-style" onchange="set3DOpeningStyle(this.value)" class="border border-amber-300 rounded px-1.5 py-1 text-[11px] font-bold bg-amber-50 text-amber-900 outline-none cursor-pointer"></select>
+                <select id="g-gate-open-type" onchange="set3DGateOpenType(this.value)" class="hidden border border-emerald-300 rounded px-1.5 py-1 text-[11px] font-bold bg-emerald-50 text-emerald-900 outline-none cursor-pointer" title="Gate Opening Mechanism">
+                    <option value="double_swing_inward">2-Leaf Inward Swing</option>
+                    <option value="single_slide_left">Slide Left</option>
+                    <option value="single_slide_right">Slide Right</option>
+                    <option value="telescopic_2">2-Sec Telescopic</option>
+                    <option value="telescopic_3">3-Sec Telescopic</option>
+                    <option value="biparting_slide">Bi-Parting Slide</option>
+                    <option value="three_section_wicket">3-Sec + Wicket</option>
+                </select>
                 <span class="text-[10px] font-bold text-gray-500 uppercase">W:</span>
                 <input type="number" id="g-opening-width" value="3" step="0.5" min="1.5" max="15" onchange="set3DOpeningWidth(this.value)" class="w-13 border border-amber-300 rounded px-1 py-0.5 text-[11px] font-bold bg-white text-center outline-none">
                 <span class="text-[10px] text-gray-400">ft</span>
@@ -2923,7 +3804,7 @@
         </div>
 
         <!-- Movable Global Navigation Bar -->
-        <div id="global-nav-bar" class="absolute right-4 top-1/2 -translate-y-1/2 z-50 bg-white/95 backdrop-blur-md shadow-2xl rounded-2xl p-1.5 flex flex-col gap-1.5 border border-gray-200 transition-all">
+        <div id="global-nav-bar" class="absolute right-3 top-1/2 -translate-y-1/2 z-50 bg-white/95 backdrop-blur-md shadow-2xl rounded-2xl p-1.5 flex flex-col gap-1 border border-gray-200 transition-all">
             <div id="global-nav-drag" class="w-full py-1 flex items-center justify-center text-gray-400 hover:text-indigo-600 cursor-grab active:cursor-grabbing rounded-lg hover:bg-gray-100" title="Drag to Move Global Bar">
                 <i class="fa-solid fa-grip-lines text-xs"></i>
             </div>
@@ -3119,7 +4000,7 @@
     </div>
 
     <!-- Roof & Cutout Interior Surface Paint Panel -->
-    <div id="roof-paint-panel" class="hidden fixed top-16 right-4 z-40 w-80 bg-white/95 backdrop-blur-md border border-gray-200 rounded-2xl shadow-2xl p-4 text-xs select-none">
+    <div id="roof-paint-panel" class="hidden fixed top-20 right-20 z-40 w-80 bg-white/95 backdrop-blur-md border border-gray-200 rounded-2xl shadow-2xl p-4 text-xs select-none">
         <div class="flex items-center justify-between pb-2 mb-3 border-b border-gray-200">
             <div class="flex items-center gap-2">
                 <i class="fa-solid fa-house-chimney text-indigo-600"></i>
@@ -3162,7 +4043,7 @@
     </div>
 
     <!-- Two-Sided Wall Paint & Surface Editor Panel -->
-    <div id="wall-paint-panel" class="hidden fixed top-16 right-4 z-40 w-80 bg-white/95 backdrop-blur-md border border-gray-200 rounded-2xl shadow-2xl p-4 text-xs select-none">
+    <div id="wall-paint-panel" class="hidden fixed top-20 right-20 z-40 w-80 bg-white/95 backdrop-blur-md border border-gray-200 rounded-2xl shadow-2xl p-4 text-xs select-none">
         <div class="flex items-center justify-between pb-2 mb-3 border-b border-gray-200">
             <div class="flex items-center gap-2">
                 <i class="fa-solid fa-paint-roller text-indigo-600"></i>
@@ -3229,6 +4110,59 @@
         </div>
     </div>
 
+    <!-- Import Custom PBR Material Modal -->
+    <div id="import-material-modal" class="hidden fixed inset-0 z-[92] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-md overflow-hidden">
+            <div class="px-5 py-3.5 bg-[#101D32] text-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-file-arrow-up text-[#08D5E8]"></i>
+                    <h3 class="text-sm font-extrabold">Import Custom Material</h3>
+                </div>
+                <button type="button" onclick="closeImportMaterialModal()" class="text-slate-300 hover:text-white cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="submitImportMaterial(event)" class="p-5 space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-gray-700 mb-1">Material Name</label>
+                    <input type="text" id="imp-mat-name" required placeholder="e.g. Italian Statuario Marble" class="w-full border border-gray-300 rounded-xl px-3 py-2 outline-none focus:border-indigo-500">
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Category</label>
+                        <select id="imp-mat-group" class="w-full border border-gray-300 rounded-xl px-2.5 py-2 bg-white outline-none focus:border-indigo-500">
+                            <option value="marble">Marble</option>
+                            <option value="tiles">Tiles</option>
+                            <option value="wood">Wood</option>
+                            <option value="plaster">Wall Paint / Plaster</option>
+                            <option value="stone">Stone</option>
+                            <option value="concrete">Concrete</option>
+                            <option value="fabric">Fabric</option>
+                            <option value="metal">Metal</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-gray-700 mb-1">Base Tint</label>
+                        <input type="color" id="imp-mat-color" value="#ffffff" class="w-full h-9 border border-gray-300 rounded-xl p-0.5 cursor-pointer bg-white">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-gray-700 mb-1">Texture Image (PNG / JPG / WebP) *</label>
+                    <input type="file" id="imp-mat-diffuse" accept="image/*" required onchange="previewImportedMaterialFile(this)" class="w-full border border-gray-300 rounded-xl px-2.5 py-1.5 bg-slate-50 cursor-pointer">
+                </div>
+                <div class="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-gray-200">
+                    <div id="imp-mat-preview-box" class="w-12 h-12 rounded-lg border border-gray-300 bg-white flex items-center justify-center overflow-hidden shrink-0 text-gray-400"><i class="fa-regular fa-image"></i></div>
+                    <div class="flex-1 space-y-1.5">
+                        <label class="flex items-center justify-between gap-2 font-semibold text-gray-600"><span>Roughness</span><input type="range" id="imp-mat-roughness" min="0.05" max="1" step="0.05" value="0.45" class="w-28 accent-indigo-600"></label>
+                        <label class="flex items-center justify-between gap-2 font-semibold text-gray-600"><span>Metalness</span><input type="range" id="imp-mat-metalness" min="0" max="1" step="0.05" value="0.05" class="w-28 accent-indigo-600"></label>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                    <button type="button" onclick="closeImportMaterialModal()" class="px-4 py-2 rounded-xl border border-gray-200 text-gray-600 font-bold hover:bg-gray-100 cursor-pointer">Cancel</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer">Import &amp; Apply</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Professional PBR Material Library Modal -->
     <div id="material-library-modal" class="hidden fixed inset-0 z-[75] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-5xl h-[82vh] flex flex-col overflow-hidden">
@@ -3240,7 +4174,10 @@
                         <p class="text-[11px] text-gray-500">CC0 2K/4K PBR Materials · Drag onto 3D walls/floors or click Apply</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeMaterialLibraryModal()" class="w-8 h-8 rounded-full bg-white hover:bg-gray-100 text-gray-500 flex items-center justify-center border border-gray-200 cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="openImportMaterialModal()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"><i class="fa-solid fa-file-arrow-up"></i> Import Material</button>
+                    <button type="button" onclick="closeMaterialLibraryModal()" class="w-8 h-8 rounded-full bg-white hover:bg-gray-100 text-gray-500 flex items-center justify-center border border-gray-200 cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+                </div>
             </div>
 
             <div class="flex-1 flex min-h-0">
@@ -3393,8 +4330,14 @@
     <script src="js/canvas2d.js?v=2"></script>
     <script src="js/three3d.js?v=2"></script>
     <script src="js/elevation.js"></script>
+    <script src="js/elevationStudio.js"></script>
+    <script src="js/topoMesh.js"></script>
+    <script src="js/topoOps.js"></script>
+    <script src="js/modelingAdvanced.js"></script>
+    <script src="js/modelingStudio.js"></script>
     <script src="js/exporter.js"></script>
     <script src="js/projects.js"></script>
+    <script src="js/auth.js"></script>
     <script src="js/steps/step1_plot.js"></script>
     <script src="js/steps/step2_roads.js"></script>
     <script src="js/steps/step3_walls.js"></script>

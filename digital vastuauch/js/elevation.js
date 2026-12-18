@@ -174,7 +174,7 @@ function executeRenderElevation(targetCtx = null, targetWidth = null, targetHeig
     const numFloors = Math.max(1, state.floors ? state.floors.length : 1);
 
     const plinthFt = Math.max(0, (typeof state !== 'undefined' && state.plinthHeightFt !== undefined) ? Number(state.plinthHeightFt) : 0);
-    const floorHtFt = 11.0;
+    const floorHtFt = (typeof state !== 'undefined' && Number(state.wallHeightFt) > 0) ? Number(state.wallHeightFt) : 11.0;
     const slabThickFt = 0.75; // 9-inch solid concrete slab
     const parapetFt = 3.0;
 
@@ -192,6 +192,14 @@ function executeRenderElevation(targetCtx = null, targetWidth = null, targetHeig
     const bLeftX = cx - (facadeWidthFt / 2) * scale;
     const bRightX = cx + (facadeWidthFt / 2) * scale;
     const plinthY = gy - (plinthFt * scale);
+
+    // 0. Soft Architectural Sky Backdrop
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, gy);
+    skyGrad.addColorStop(0, 'rgba(186, 230, 253, 0.36)');
+    skyGrad.addColorStop(0.65, 'rgba(241, 245, 249, 0.22)');
+    skyGrad.addColorStop(1, 'rgba(248, 250, 252, 0.05)');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, cw, gy);
 
     // 1. Ground Baseline & Soil Earth Hatching
     drawGroundAndEarth(ctx, gy, cw, scale);
@@ -352,11 +360,13 @@ function getElevationMaterialColor(matId, fallback = '#fafaf9') {
 function drawFacadeElevation(ctx, bLeftX, bRightX, plinthY, facadeWidthFt, numFloors, floorHtFt, slabThickFt, parapetFt, scale, side, bounds, ppf) {
     const widthPx = bRightX - bLeftX;
     let firstFloorFrontDoorCenterX = null;
+    const floorSpans = [];
 
     for (let f = 0; f < numFloors; f++) {
-        const floorBaseY = plinthY - (f * floorHtFt) * scale;
-        const floorCeilY = floorBaseY - (floorHtFt * scale);
         const floorObj = (state.floors && state.floors[f]) ? state.floors[f] : null;
+        const fWallFt = (floorObj && Number(floorObj.wallHeightFt) > 0) ? Number(floorObj.wallHeightFt) : floorHtFt;
+        const floorBaseY = plinthY - (f * floorHtFt) * scale;
+        const floorCeilY = floorBaseY - (fWallFt * scale);
 
         // Collect actual outer walls & balcony walls on this floor
         const rawSegments = [];
@@ -369,18 +379,24 @@ function drawFacadeElevation(ctx, bLeftX, bRightX, plinthY, facadeWidthFt, numFl
             });
         }
 
+        let spanLeft = bLeftX, spanRight = bRightX;
         if (rawSegments.length === 0) {
-            // Fallback empty wall body if floor has no walls yet
-            ctx.save();
-            ctx.fillStyle = '#fafaf9';
-            ctx.fillRect(bLeftX, floorCeilY, widthPx, floorHtFt * scale);
-            ctx.strokeStyle = '#334155';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(bLeftX, floorCeilY, widthPx, floorHtFt * scale);
-            ctx.restore();
+            if (f === 0) {
+                ctx.save();
+                ctx.fillStyle = '#fafaf9';
+                ctx.fillRect(bLeftX, floorCeilY, widthPx, fWallFt * scale);
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(bLeftX, floorCeilY, widthPx, fWallFt * scale);
+                ctx.restore();
+            } else {
+                floorSpans.push(null);
+                continue;
+            }
         } else {
             // Project segments onto the facade plane and sort back-to-front (painter's algorithm)
             const projected = [];
+            let roofUMin = Infinity, roofUMax = -Infinity;
             rawSegments.forEach(w => {
                 if (!Number.isFinite(w.x1) || !Number.isFinite(w.y1) || !Number.isFinite(w.x2) || !Number.isFinite(w.y2)) return;
                 const p1 = projectPointToFacade(w.x1, w.y1, side, bounds, ppf);
@@ -394,7 +410,19 @@ function drawFacadeElevation(ctx, bLeftX, bRightX, plinthY, facadeWidthFt, numFl
                     uMax,
                     avgDepth: (p1.depthFt + p2.depthFt) / 2
                 });
+                if (!w.isOuterBoundary && w.type !== 'balcony_wall') {
+                    if (uMin < roofUMin) roofUMin = uMin;
+                    if (uMax > roofUMax) roofUMax = uMax;
+                }
             });
+
+            if (Number.isFinite(roofUMin) && Number.isFinite(roofUMax) && roofUMax > roofUMin) {
+                spanLeft = bLeftX + roofUMin * scale;
+                spanRight = bLeftX + roofUMax * scale;
+            } else if (projected.length > 0) {
+                spanLeft = bLeftX + Math.min(...projected.map(p => p.uMin)) * scale;
+                spanRight = bLeftX + Math.max(...projected.map(p => p.uMax)) * scale;
+            }
 
             projected.sort((a, b) => b.avgDepth - a.avgDepth);
 
@@ -405,17 +433,19 @@ function drawFacadeElevation(ctx, bLeftX, bRightX, plinthY, facadeWidthFt, numFl
                 const wallColor = getElevationMaterialColor(w.customMaterial, '#fafaf9');
 
                 if (w.type === 'door') {
-                    const doorH = Math.min(7.0, floorHtFt) * scale;
-                    const dy = floorBaseY - doorH;
-                    // Masonry header above door (clean continuous plaster/brick without vertical seam lines)
-                    if (floorHtFt > 7.0) {
-                        const headerH = (floorHtFt - 7.0) * scale;
+                    const isGate = (w.subType && w.subType.startsWith('steel_gate_')) || w.isOuterBoundary;
+                    const dH = isGate
+                        ? Math.max(4, Math.min(6, Number(w.gateHeightFt) || Number(state.outerBoundary && state.outerBoundary.gateHeightFt) || 5)) * scale
+                        : Math.min(7.0, fWallFt) * scale;
+                    const dy = floorBaseY - dH;
+                    if (!isGate && fWallFt > 7.0) {
+                        const headerH = (fWallFt - 7.0) * scale;
                         ctx.save();
                         ctx.fillStyle = wallColor;
                         ctx.fillRect(sx, floorCeilY, sw, headerH);
                         ctx.restore();
                     }
-                    drawElevationDoor(ctx, sx, dy, sw, doorH, scale, w.subType);
+                    drawElevationDoor(ctx, sx, dy, sw, dH, scale, w.subType || 'single');
                     if (f === 0 && side === 'front' && seg.avgDepth < 1.5 && firstFloorFrontDoorCenterX === null) {
                         firstFloorFrontDoorCenterX = sx + sw / 2;
                     }
@@ -427,12 +457,11 @@ function drawFacadeElevation(ctx, bLeftX, bRightX, plinthY, facadeWidthFt, numFl
                     const winH = winFt * scale;
                     const winY = floorBaseY - lintelFt * scale;
 
-                    // Masonry wall below sill & above lintel (clean continuous fill without vertical seam lines)
                     ctx.save();
                     ctx.fillStyle = wallColor;
                     ctx.fillRect(sx, floorBaseY - sillH, sw, sillH);
-                    if (floorHtFt > lintelFt) {
-                        ctx.fillRect(sx, floorCeilY, sw, (floorHtFt - lintelFt) * scale);
+                    if (fWallFt > lintelFt) {
+                        ctx.fillRect(sx, floorCeilY, sw, (fWallFt - lintelFt) * scale);
                     }
                     ctx.restore();
 
@@ -446,24 +475,26 @@ function drawFacadeElevation(ctx, bLeftX, bRightX, plinthY, facadeWidthFt, numFl
                     ctx.strokeStyle = '#334155';
                     ctx.lineWidth = 1.8;
                     ctx.strokeRect(sx, by, sw, bH);
-                    // Top coping rail
                     ctx.fillStyle = '#475569';
                     ctx.fillRect(sx - 0.08 * scale, by - 0.15 * scale, sw + 0.16 * scale, 0.15 * scale);
                     ctx.restore();
                 } else {
-                    const wH = (w.heightFt || floorHtFt) * scale;
+                    const wH = (w.heightFt || fWallFt) * scale;
                     const wBaseY = floorBaseY - (w.baseElevationFt || 0) * scale;
                     const wTopY = wBaseY - wH;
 
                     ctx.save();
-                    ctx.fillStyle = wallColor;
+                    const wGrad = ctx.createLinearGradient(sx, wTopY, sx, wBaseY);
+                    wGrad.addColorStop(0, wallColor);
+                    wGrad.addColorStop(1, '#e2e8f0');
+                    ctx.fillStyle = wallColor === '#fafaf9' ? wGrad : wallColor;
                     ctx.fillRect(sx, wTopY, sw, wH);
                     ctx.strokeStyle = '#334155';
-                    ctx.lineWidth = 2;
+                    ctx.lineWidth = 1.8;
                     ctx.strokeRect(sx, wTopY, sw, wH);
 
-                    // Subtle horizontal ashlar groove lines
-                    ctx.strokeStyle = 'rgba(100, 116, 139, 0.18)';
+                    // Subtle horizontal plaster/ashlar reveal lines
+                    ctx.strokeStyle = 'rgba(100, 116, 139, 0.14)';
                     ctx.lineWidth = 0.8;
                     const grooveStep = 2.5 * scale;
                     for (let gy = wTopY + grooveStep; gy < wBaseY; gy += grooveStep) {
@@ -477,6 +508,8 @@ function drawFacadeElevation(ctx, bLeftX, bRightX, plinthY, facadeWidthFt, numFl
             });
         }
 
+        floorSpans.push({ left: spanLeft, right: spanRight, ceilY: floorCeilY, hasRoof: !(floorObj && floorObj.hasRoof === false) });
+
         // 3. Exterior Chajjas / Cantilever Overhangs on this floor
         if (floorObj && floorObj.chajjas && floorObj.chajjas.length > 0) {
             floorObj.chajjas.forEach(ch => {
@@ -484,67 +517,79 @@ function drawFacadeElevation(ctx, bLeftX, bRightX, plinthY, facadeWidthFt, numFl
                     const extPx = (ch.depth || 3.0) * scale;
                     const chH = 0.3 * scale;
                     const chY = (ch.level === 'roof') ? floorCeilY : (floorBaseY - 7.0 * scale);
+                    const chW = spanRight - spanLeft;
 
                     ctx.save();
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+                    ctx.fillRect(spanLeft - extPx * 0.25, chY, chW + extPx * 0.5, 0.35 * scale);
                     ctx.fillStyle = '#e2e8f0';
-                    ctx.fillRect(bLeftX - extPx * 0.3, chY - chH, widthPx + extPx * 0.6, chH);
+                    ctx.fillRect(spanLeft - extPx * 0.3, chY - chH, chW + extPx * 0.6, chH);
                     ctx.strokeStyle = '#475569';
                     ctx.lineWidth = 1.5;
-                    ctx.strokeRect(bLeftX - extPx * 0.3, chY - chH, widthPx + extPx * 0.6, chH);
-
-                    // Drip fascia lip
+                    ctx.strokeRect(spanLeft - extPx * 0.3, chY - chH, chW + extPx * 0.6, chH);
                     ctx.fillStyle = '#64748b';
-                    ctx.fillRect(bLeftX - extPx * 0.3, chY - 0.08 * scale, widthPx + extPx * 0.6, 0.08 * scale);
+                    ctx.fillRect(spanLeft - extPx * 0.3, chY - 0.08 * scale, chW + extPx * 0.6, 0.08 * scale);
                     ctx.restore();
                 }
             });
         }
 
-        // 4. Floor Intermediate Slabs (9 Inches Concrete Band)
+        // 4. Floor Intermediate Slabs (only across the actual floor span)
         if (f > 0) {
             const slabY = floorBaseY;
             const slabH = slabThickFt * scale;
+            const prevSpan = floorSpans[f - 1] || { left: spanLeft, right: spanRight };
+            const sL = Math.min(spanLeft, prevSpan.left);
+            const sR = Math.max(spanRight, prevSpan.right);
             ctx.save();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.12)';
+            ctx.fillRect(sL - 0.15 * scale, slabY, (sR - sL) + 0.3 * scale, 0.32 * scale);
             ctx.fillStyle = '#cbd5e1';
-            ctx.fillRect(bLeftX - 0.15 * scale, slabY - slabH, widthPx + 0.3 * scale, slabH);
+            ctx.fillRect(sL - 0.15 * scale, slabY - slabH, (sR - sL) + 0.3 * scale, slabH);
             ctx.strokeStyle = '#334155';
             ctx.lineWidth = 2;
-            ctx.strokeRect(bLeftX - 0.15 * scale, slabY - slabH, widthPx + 0.3 * scale, slabH);
+            ctx.strokeRect(sL - 0.15 * scale, slabY - slabH, (sR - sL) + 0.3 * scale, slabH);
             ctx.restore();
         }
     }
 
-    // 5. Top Roof Slab (9 Inches)
-    const roofSlabY = plinthY - (numFloors * floorHtFt) * scale;
+    // 5. Top Roof Slab & Parapet (drawn strictly over the top roofed span, never floating over empty air)
+    let topIdx = floorSpans.length - 1;
+    while (topIdx > 0 && (!floorSpans[topIdx] || !floorSpans[topIdx].hasRoof)) topIdx--;
+    const topSpan = floorSpans[topIdx] || { left: bLeftX, right: bRightX, ceilY: plinthY - (numFloors * floorHtFt) * scale };
+    const topLeft = topSpan.left;
+    const topRight = topSpan.right;
+    const topWidth = Math.max(10, topRight - topLeft);
+    const roofSlabY = topSpan.ceilY;
     const roofSlabH = slabThickFt * scale;
     ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+    ctx.fillRect(topLeft - 0.35 * scale, roofSlabY, topWidth + 0.7 * scale, 0.35 * scale);
     ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(bLeftX - 0.35 * scale, roofSlabY - roofSlabH, widthPx + 0.7 * scale, roofSlabH);
+    ctx.fillRect(topLeft - 0.35 * scale, roofSlabY - roofSlabH, topWidth + 0.7 * scale, roofSlabH);
     ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 2.5;
-    ctx.strokeRect(bLeftX - 0.35 * scale, roofSlabY - roofSlabH, widthPx + 0.7 * scale, roofSlabH);
+    ctx.strokeRect(topLeft - 0.35 * scale, roofSlabY - roofSlabH, topWidth + 0.7 * scale, roofSlabH);
     ctx.restore();
 
-    // 6. Parapet / Barandi Terrace Wall (3.0 ft)
+    // 6. Parapet / Barandi Terrace Wall (3.0 ft) over top roof span
     const parapetY = roofSlabY - roofSlabH - (parapetFt * scale);
     ctx.save();
     ctx.fillStyle = '#f1f5f9';
-    ctx.fillRect(bLeftX, parapetY, widthPx, (parapetFt * scale));
+    ctx.fillRect(topLeft, parapetY, topWidth, (parapetFt * scale));
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 2;
-    ctx.strokeRect(bLeftX, parapetY, widthPx, (parapetFt * scale));
+    ctx.strokeRect(topLeft, parapetY, topWidth, (parapetFt * scale));
 
-    // Stone Coping Cap atop Parapet
     const capH = 0.22 * scale;
     ctx.fillStyle = '#475569';
-    ctx.fillRect(bLeftX - 0.15 * scale, parapetY - capH, widthPx + 0.3 * scale, capH);
+    ctx.fillRect(topLeft - 0.15 * scale, parapetY - capH, topWidth + 0.3 * scale, capH);
     ctx.strokeStyle = '#1e293b';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(bLeftX - 0.15 * scale, parapetY - capH, widthPx + 0.3 * scale, capH);
+    ctx.strokeRect(topLeft - 0.15 * scale, parapetY - capH, topWidth + 0.3 * scale, capH);
 
-    // Decorative drainage scuppers
     const scupperStep = 6 * scale;
-    for (let sx = bLeftX + scupperStep; sx < bRightX - scupperStep * 0.5; sx += scupperStep) {
+    for (let sx = topLeft + scupperStep; sx < topRight - scupperStep * 0.5; sx += scupperStep) {
         ctx.fillStyle = '#334155';
         ctx.fillRect(sx, parapetY + (parapetFt * scale) - 0.4 * scale, 0.4 * scale, 0.2 * scale);
     }
@@ -649,6 +694,65 @@ function drawFacadeElevation(ctx, bLeftX, bRightX, plinthY, facadeWidthFt, numFl
  */
 function drawElevationDoor(ctx, dx, dy, doorW, doorH, scale, subType = 'single') {
     ctx.save();
+    if (subType && subType.startsWith('steel_gate_')) {
+        // Flanking stone gate pillars with caps & warm lamps
+        const pilW = Math.max(0.55 * scale, doorW * 0.065);
+        const pilH = doorH + 0.5 * scale;
+        const pilY = dy - 0.5 * scale;
+        [dx, dx + doorW - pilW].forEach(px => {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(px, pilY, pilW, pilH);
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(px, pilY, pilW, pilH);
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(px - 0.08 * scale, pilY - 0.18 * scale, pilW + 0.16 * scale, 0.18 * scale);
+            ctx.fillStyle = '#fde68a';
+            ctx.fillRect(px + pilW * 0.25, pilY - 0.5 * scale, pilW * 0.5, 0.32 * scale);
+        });
+
+        const gx = dx + pilW;
+        const gw = Math.max(4, doorW - pilW * 2);
+        if (subType === 'steel_gate_wood_cnc') {
+            ctx.fillStyle = '#6b3e1f';
+            ctx.fillRect(gx, dy + 0.1 * scale, gw * 0.56, doorH - 0.1 * scale);
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(gx + gw * 0.56, dy + 0.1 * scale, gw * 0.44, doorH - 0.1 * scale);
+            ctx.fillStyle = '#d4a454';
+            ctx.beginPath();
+            ctx.arc(gx + gw * 0.5, dy + doorH * 0.5, Math.min(doorH, gw) * 0.28, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (subType === 'steel_gate_slatted') {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(gx, dy + 0.1 * scale, gw, doorH - 0.1 * scale);
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1.2;
+            for (let sy = dy + 0.4 * scale; sy < dy + doorH - 0.2 * scale; sy += 0.45 * scale) {
+                ctx.beginPath(); ctx.moveTo(gx, sy); ctx.lineTo(gx + gw, sy); ctx.stroke();
+            }
+        } else {
+            // steel_gate_royal_gold
+            ctx.fillStyle = '#26292e';
+            ctx.fillRect(gx, dy + 0.1 * scale, gw, doorH - 0.1 * scale);
+            ctx.strokeStyle = '#3f3f46';
+            ctx.lineWidth = 1;
+            const ribStep = Math.max(6, gw / 14);
+            for (let rx = gx + ribStep; rx < gx + gw; rx += ribStep) {
+                ctx.beginPath(); ctx.moveTo(rx, dy + 0.1 * scale); ctx.lineTo(rx, dy + doorH); ctx.stroke();
+            }
+            ctx.fillStyle = '#d4a454';
+            ctx.fillRect(gx, dy + doorH * 0.44, gw, doorH * 0.12);
+            ctx.beginPath();
+            ctx.arc(gx + gw * 0.5, dy + doorH * 0.5, Math.min(doorH * 0.24, gw * 0.18), 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(gx, dy + 0.1 * scale, gw, doorH - 0.1 * scale);
+        ctx.restore();
+        return;
+    }
+
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(dx, dy, doorW, doorH);
 

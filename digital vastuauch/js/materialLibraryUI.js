@@ -4,6 +4,106 @@
  * ============================================================================
  */
 (function () {
+    const CUSTOM_MATS_STORAGE_KEY = 'vastu_custom_materials_v1';
+    let pendingImportedDiffuseDataUrl = null;
+
+    function loadSavedCustomMaterials() {
+        if (typeof MATERIAL_CATALOG === 'undefined') return;
+        try {
+            const list = JSON.parse(localStorage.getItem(CUSTOM_MATS_STORAGE_KEY) || '[]');
+            if (Array.isArray(list)) {
+                list.forEach(m => {
+                    if (m && m.id) MATERIAL_CATALOG[m.id] = m;
+                });
+            }
+        } catch (e) { console.warn('Could not load custom materials:', e); }
+    }
+    loadSavedCustomMaterials();
+
+    function openImportMaterialModal() {
+        const modal = document.getElementById('import-material-modal');
+        if (!modal) return;
+        pendingImportedDiffuseDataUrl = null;
+        const box = document.getElementById('imp-mat-preview-box');
+        if (box) box.innerHTML = '<i class="fa-regular fa-image"></i>';
+        modal.classList.remove('hidden');
+    }
+
+    function closeImportMaterialModal() {
+        const modal = document.getElementById('import-material-modal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function previewImportedMaterialFile(input) {
+        const file = input && input.files && input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+                const maxDim = 1024;
+                const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                const c = document.createElement('canvas');
+                c.width = Math.max(64, Math.round(img.width * scale));
+                c.height = Math.max(64, Math.round(img.height * scale));
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                pendingImportedDiffuseDataUrl = c.toDataURL('image/jpeg', 0.88);
+                const box = document.getElementById('imp-mat-preview-box');
+                if (box) box.innerHTML = `<img src="${pendingImportedDiffuseDataUrl}" class="w-full h-full object-cover">`;
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function submitImportMaterial(e) {
+        if (e) e.preventDefault();
+        if (typeof MATERIAL_CATALOG === 'undefined') return;
+        const name = (document.getElementById('imp-mat-name')?.value || '').trim();
+        const group = document.getElementById('imp-mat-group')?.value || 'marble';
+        const colorHex = document.getElementById('imp-mat-color')?.value || '#ffffff';
+        const roughness = parseFloat(document.getElementById('imp-mat-roughness')?.value || 0.45);
+        const metalness = parseFloat(document.getElementById('imp-mat-metalness')?.value || 0.05);
+
+        if (!name || !pendingImportedDiffuseDataUrl) {
+            if (typeof showToast === 'function') showToast('Please enter a name and select a texture image.', 'warning');
+            return;
+        }
+
+        const id = 'custom_mat_' + Date.now().toString(36);
+        const newMat = {
+            id,
+            name,
+            source: 'Custom Import',
+            materialGroup: group,
+            textureType: group === 'tiles' ? 'tile_vitrified' : (group === 'wood' ? 'wood_grain' : group),
+            colorHex,
+            roughness,
+            metalness,
+            maps: { map: pendingImportedDiffuseDataUrl }
+        };
+        MATERIAL_CATALOG[id] = newMat;
+
+        try {
+            const list = JSON.parse(localStorage.getItem(CUSTOM_MATS_STORAGE_KEY) || '[]');
+            list.unshift(newMat);
+            localStorage.setItem(CUSTOM_MATS_STORAGE_KEY, JSON.stringify(list.slice(0, 30)));
+        } catch (err) { console.warn('Could not persist custom material:', err); }
+
+        closeImportMaterialModal();
+        if (typeof populateTopbarMaterials === 'function') populateTopbarMaterials();
+        renderMaterialCategories();
+        renderMaterialLibraryGrid();
+        selectMaterialLibraryItem(id);
+        if (typeof state !== 'undefined') state.activeMaterial = newMat;
+        if (typeof showToast === 'function') showToast(`Imported "${name}" into Material Library!`, 'success');
+    }
+
+    window.openImportMaterialModal = openImportMaterialModal;
+    window.closeImportMaterialModal = closeImportMaterialModal;
+    window.previewImportedMaterialFile = previewImportedMaterialFile;
+    window.submitImportMaterial = submitImportMaterial;
+
     let activeMatGroup = 'All';
     let onlyMatFavorites = false;
     let onlyMatRecent = false;
@@ -345,11 +445,16 @@
         const m = (materialId && typeof MATERIAL_CATALOG !== 'undefined') ? MATERIAL_CATALOG[materialId] : null;
         if (!wall.surfaces) wall.surfaces = {};
         const prev = wall.surfaces[surfaceKey] || {};
+        const ovColLow = (ov && ov.color) ? ov.color.toLowerCase() : '';
+        const hasExplicitTint = ov && ov.color && ovColLow !== '#ffffff' && ovColLow !== '#f8f6f2';
         const keepPrevCol = prev.color && prev.color.toLowerCase() !== '#ffffff' && prev.color.toLowerCase() !== '#f8f6f2';
-        wall.surfaces[surfaceKey] = {
+        const resolvedColor = hasExplicitTint
+            ? ov.color
+            : (m ? (m.maps ? '#ffffff' : (m.colorHex || '#ffffff')) : (keepPrevCol ? prev.color : '#ffffff'));
+        const surfPayload = {
             materialId: m ? m.id : (prev.materialId || null),
             source: m ? (m.source || 'Vastu Arc') : (prev.source || 'Custom'),
-            color: (ov && ov.color) ? ov.color : (keepPrevCol ? prev.color : (m ? (m.maps ? '#ffffff' : m.colorHex) : (prev.color || '#ffffff'))),
+            color: resolvedColor,
             textureMaps: m ? (m.maps || null) : (prev.textureMaps || null),
             roughness: (ov && ov.roughness !== undefined) ? ov.roughness : (m && m.roughness !== undefined ? m.roughness : (prev.roughness ?? 0.65)),
             metalness: (ov && ov.metalness !== undefined) ? ov.metalness : (m && m.metalness !== undefined ? m.metalness : (prev.metalness ?? 0.05)),
@@ -360,9 +465,15 @@
             repeatY: (ov && ov.repeatY) ? ov.repeatY : (prev.repeatY || 1),
             surface: surfaceKey
         };
+        const wallRun = (typeof window.getCollinearWallRun === 'function') ? window.getCollinearWallRun(wall) : [wall];
+        wallRun.forEach(rw => {
+            if (!rw.surfaces) rw.surfaces = {};
+            rw.surfaces[surfaceKey] = Object.assign({}, surfPayload);
+        });
         if (m) pushMatRecent(m.id);
         if (typeof saveHistory === 'function') saveHistory();
         if (typeof saveStateData === 'function') saveStateData();
+        window._needs3DRender = true;
         if (typeof generate3D === 'function') generate3D();
         if (typeof draw2D === 'function') draw2D();
         syncWallPaintPanelUI();
@@ -468,6 +579,25 @@
         const data = getWallSurfaceData(wall, surfKey);
         const sel = document.getElementById('wp-mat-select');
         if (sel && data.materialId) sel.value = data.materialId;
+        if (sel && !sel._vastuBound) {
+            sel._vastuBound = true;
+            sel.addEventListener('change', () => {
+                const mNew = (sel.value && typeof MATERIAL_CATALOG !== 'undefined') ? MATERIAL_CATALOG[sel.value] : null;
+                if (!mNew) return;
+                const cEl = document.getElementById('wp-color');
+                if (cEl) cEl.value = mNew.colorHex || '#ffffff';
+                const rEl = document.getElementById('wp-rough');
+                if (rEl && mNew.roughness !== undefined) rEl.value = mNew.roughness;
+                const metEl = document.getElementById('wp-metal');
+                if (metEl && mNew.metalness !== undefined) metEl.value = mNew.metalness;
+                const thEl = document.getElementById('wp-mat-thumb');
+                if (thEl) {
+                    thEl.style.cssText = mNew.thumbnail
+                        ? `background-image:url('${mNew.thumbnail}'); background-size:cover; background-position:center;`
+                        : `background-color:${mNew.colorHex || '#e2e8f0'};`;
+                }
+            });
+        }
         const thumb = document.getElementById('wp-mat-thumb');
         const mDef = (data.materialId && typeof MATERIAL_CATALOG !== 'undefined') ? MATERIAL_CATALOG[data.materialId] : null;
         if (thumb) {
@@ -538,6 +668,7 @@
         });
         if (typeof saveHistory === 'function') saveHistory();
         if (typeof saveStateData === 'function') saveStateData();
+        window._needs3DRender = true;
         if (typeof generate3D === 'function') generate3D();
         if (typeof draw2D === 'function') draw2D();
         if (typeof showToast === 'function') showToast(`Applied material to all ${surfaceKey} wall faces!`, 'success');
@@ -552,6 +683,7 @@
         }
         if (typeof saveHistory === 'function') saveHistory();
         if (typeof saveStateData === 'function') saveStateData();
+        window._needs3DRender = true;
         if (typeof generate3D === 'function') generate3D();
         if (typeof draw2D === 'function') draw2D();
         syncWallPaintPanelUI();
@@ -572,6 +704,7 @@
         wall.surfaces[surfKey] = { ...JSON.parse(JSON.stringify(copiedSurfaceMaterial)), surface: surfKey };
         if (typeof saveHistory === 'function') saveHistory();
         if (typeof saveStateData === 'function') saveStateData();
+        window._needs3DRender = true;
         if (typeof generate3D === 'function') generate3D();
         if (typeof draw2D === 'function') draw2D();
         syncWallPaintPanelUI();
@@ -648,6 +781,7 @@
         }
         if (typeof saveHistory === 'function') saveHistory();
         if (typeof saveStateData === 'function') saveStateData();
+        window._needs3DRender = true;
         if (typeof generate3D === 'function') generate3D();
     }
 
@@ -658,6 +792,7 @@
         delete floor.roofSurfaces[surfKey];
         if (typeof saveHistory === 'function') saveHistory();
         if (typeof saveStateData === 'function') saveStateData();
+        window._needs3DRender = true;
         if (typeof generate3D === 'function') generate3D();
         syncRoofPaintPanelUI();
     }

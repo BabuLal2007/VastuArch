@@ -72,3 +72,482 @@ canvas {
     transition: all 0.2s ease-in-out;
 }
 
+/* ==========================================================================
+   Vastu Arc Startup Preloader (Transparent, 1.9s 4-Phase Vector Animation)
+   ========================================================================== */
+:root {
+    --vastu-ink: #050A0E;
+    --vastu-muted: #64748b;
+}
+
+html.dark-theme,
+body.dark-theme {
+    --vastu-ink: #F2F5F7;
+    --vastu-muted: #94a3b8;
+    background-color: #050A0E !important;
+    color: #F2F5F7 !important;
+}
+
+body.vastu-preloading > *:not(#vastu-arc-preloader) {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+body > *:not(#vastu-arc-preloader) {
+    transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#vastu-arc-preloader {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    pointer-events: auto;
+    user-select: none;
+    will-change: opacity;
+}
+
+#vastu-arc-preloader.vastu-preloader-exit {
+    opacity: 0;
+    transform: scale(1.03);
+    pointer-events: none;
+    transition: opacity 260ms cubic-bezier(0.4, 0, 0.2, 1), transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.vastu-preloader-svg {
+    width: min(520px, 86vw);
+    height: auto;
+    overflow: visible;
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.92);
+    will-change: transform, opacity;
+    animation:
+        vastuPhase1Appear 400ms cubic-bezier(0.22, 1, 0.36, 1) 0ms forwards,
+        vastuPhase3Settle 400ms cubic-bezier(0.22, 1, 0.36, 1) 1100ms forwards;
+}
+
+.vastu-arc-draw-mask {
+    stroke-dasharray: 240;
+    stroke-dashoffset: 240;
+    animation: vastuPhase2ArcDraw 700ms cubic-bezier(0.25, 0.9, 0.3, 1) 400ms forwards;
+}
+
+.vastu-arc-sheen {
+    opacity: 0;
+    transform: translate3d(-120px, 0, 0);
+    animation: vastuPhase3Sheen 400ms cubic-bezier(0.22, 1, 0.36, 1) 1100ms forwards;
+}
+
+.vastu-rest-geometry {
+    opacity: 0.2;
+    transform: translate3d(0, 3px, 0);
+    animation: vastuPhase3Reveal 380ms cubic-bezier(0.22, 1, 0.36, 1) 1100ms forwards;
+}
+
+.vastu-word-vastu {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+    transform: translate3d(10px, 0, 0);
+    animation: vastuTextWipe 360ms cubic-bezier(0.22, 1, 0.36, 1) 960ms forwards;
+}
+
+.vastu-word-arc {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+    transform: translate3d(10px, 0, 0);
+    animation: vastuTextWipe 360ms cubic-bezier(0.22, 1, 0.36, 1) 1080ms forwards;
+}
+
+.vastu-word-tagline {
+    opacity: 0;
+    letter-spacing: 7px;
+    transform: translate3d(0, 6px, 0);
+    animation: vastuTaglineReveal 380ms cubic-bezier(0.22, 1, 0.36, 1) 1200ms forwards;
+}
+
+@keyframes vastuPhase1Appear {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, 12px, 0) scale(0.92);
+    }
+    100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(0.97);
+    }
+}
+
+@keyframes vastuPhase2ArcDraw {
+    0% {
+        stroke-dashoffset: 240;
+    }
+    100% {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes vastuPhase3Settle {
+    0% {
+        transform: translate3d(0, 0, 0) scale(0.97);
+    }
+    100% {
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+@keyframes vastuPhase3Reveal {
+    0% {
+        opacity: 0.2;
+        transform: translate3d(0, 3px, 0);
+    }
+    100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes vastuTextWipe {
+    0% {
+        opacity: 0;
+        clip-path: inset(0 100% 0 0);
+        transform: translate3d(10px, 0, 0);
+    }
+    100% {
+        opacity: 1;
+        clip-path: inset(0 0% 0 0);
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes vastuTaglineReveal {
+    0% {
+        opacity: 0;
+        letter-spacing: 7px;
+        transform: translate3d(0, 6px, 0);
+    }
+    100% {
+        opacity: 1;
+        letter-spacing: 4.2px;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes vastuPhase3Sheen {
+    0% {
+        opacity: 0;
+        transform: translate3d(-110px, 0, 0);
+    }
+    35% {
+        opacity: 0.75;
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(130px, 0, 0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vastu-preloader-svg,
+    .vastu-arc-draw-mask,
+    .vastu-arc-sheen,
+    .vastu-rest-geometry,
+    .vastu-word-vastu,
+    .vastu-word-arc,
+    .vastu-word-tagline {
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+        clip-path: none !important;
+        stroke-dashoffset: 0 !important;
+    }
+    .vastu-arc-sheen {
+        opacity: 0 !important;
+    }
+    #vastu-arc-preloader.vastu-preloader-exit {
+        transform: none !important;
+        transition: opacity 150ms linear;
+    }
+    body.vastu-app-reveal #home-dashboard header,
+    body.vastu-app-reveal #home-dashboard main > section:first-child,
+    body.vastu-app-reveal #home-dashboard main > section:last-child,
+    body.vastu-app-reveal #saved-projects-grid > div {
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   Authentic Staggered Main Page Reveal & Subtle Architectural Grid Backdrop
+   ========================================================================== */
+#home-dashboard {
+    background-image:
+        radial-gradient(rgba(8, 213, 232, 0.08) 1px, transparent 1px),
+        linear-gradient(135deg, #f8fafc 0%, #eff6ff 52%, #eef2ff 100%) !important;
+    background-size: 24px 24px, 100% 100% !important;
+}
+
+body.vastu-app-reveal #home-dashboard header {
+    animation: vastuDashHeaderIn 420ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
+}
+
+body.vastu-app-reveal #dash-hero-banner {
+    animation: vastuDashPanelIn 450ms cubic-bezier(0.16, 1, 0.3, 1) 50ms both;
+}
+
+body.vastu-app-reveal #dash-create-col {
+    animation: vastuDashPanelIn 480ms cubic-bezier(0.16, 1, 0.3, 1) 100ms both;
+}
+
+body.vastu-app-reveal #dash-projects-col {
+    animation: vastuDashPanelIn 500ms cubic-bezier(0.16, 1, 0.3, 1) 150ms both;
+}
+
+body.vastu-app-reveal #saved-projects-grid > div {
+    animation: vastuDashCardIn 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+body.vastu-app-reveal #saved-projects-grid > div:nth-child(1) { animation-delay: 160ms; }
+body.vastu-app-reveal #saved-projects-grid > div:nth-child(2) { animation-delay: 210ms; }
+body.vastu-app-reveal #saved-projects-grid > div:nth-child(3) { animation-delay: 260ms; }
+body.vastu-app-reveal #saved-projects-grid > div:nth-child(4) { animation-delay: 310ms; }
+body.vastu-app-reveal #saved-projects-grid > div:nth-child(n+5) { animation-delay: 350ms; }
+
+@keyframes vastuDashHeaderIn {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, -10px, 0);
+    }
+    100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes vastuDashPanelIn {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, 14px, 0) scale(0.985);
+    }
+    100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+@keyframes vastuDashCardIn {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, 12px, 0) scale(0.98);
+    }
+    100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+/* ==========================================================================
+   Global Dark Mode Theme (html.dark-theme / body.dark-theme)
+   ========================================================================== */
+html.dark-theme #home-dashboard {
+    background-image:
+        radial-gradient(rgba(8, 213, 232, 0.12) 1px, transparent 1px),
+        radial-gradient(circle at top right, #0b1824 0%, #050A0E 65%) !important;
+    background-size: 24px 24px, 100% 100% !important;
+    color: #F2F5F7 !important;
+}
+
+html.dark-theme #home-dashboard header,
+html.dark-theme #universal-header,
+html.dark-theme #workspace-sidebar,
+html.dark-theme #global-nav-bar,
+html.dark-theme #floor-nav-bar,
+html.dark-theme #gizmo-3d-hud,
+html.dark-theme #mep-floating-palette,
+html.dark-theme #cad-layers-palette,
+html.dark-theme #offset-actions-bar,
+html.dark-theme #measure-actions-bar,
+html.dark-theme #vastu-zone-popup-card,
+html.dark-theme #wall-paint-panel,
+html.dark-theme #roof-paint-panel {
+    background-color: #0b1219 !important;
+    border-color: #1e293b !important;
+    color: #F2F5F7 !important;
+}
+
+html.dark-theme #home-dashboard section > div,
+html.dark-theme #saved-projects-grid > div,
+html.dark-theme #dash-templates-section > div > div,
+html.dark-theme #account-modal > div,
+html.dark-theme #user-profile-dropdown,
+html.dark-theme #user-profile-trigger,
+html.dark-theme #auth-shell form,
+html.dark-theme #auth-shell #auth-view-forgot,
+html.dark-theme #auth-shell #auth-view-verify,
+html.dark-theme #auth-shell #auth-view-success,
+html.dark-theme #workspace-sidebar .bg-white,
+html.dark-theme #universal-header .bg-white,
+html.dark-theme #workspace-main .bg-white,
+html.dark-theme #standards-modal-backdrop > div,
+html.dark-theme #asset-library-modal > div,
+html.dark-theme #custom-asset-import-modal > div,
+html.dark-theme #material-library-modal > div,
+html.dark-theme #arvr-studio-modal > div {
+    background-color: #0f172a !important;
+    border-color: #1e293b !important;
+    color: #F2F5F7 !important;
+}
+
+html.dark-theme .bg-slate-50,
+html.dark-theme .bg-gray-50,
+html.dark-theme .bg-gray-100,
+html.dark-theme .bg-slate-100 {
+    background-color: #131f30 !important;
+    color: #e2e8f0 !important;
+}
+
+html.dark-theme .bg-blue-50,
+html.dark-theme .bg-indigo-50,
+html.dark-theme .bg-sky-50,
+html.dark-theme .bg-amber-50,
+html.dark-theme .bg-emerald-50,
+html.dark-theme .bg-purple-50,
+html.dark-theme .bg-teal-50,
+html.dark-theme .bg-pink-50,
+html.dark-theme .bg-red-50,
+html.dark-theme .bg-amber-50\/60,
+html.dark-theme .bg-sky-50\/90 {
+    background-color: #111c2b !important;
+    border-color: #233349 !important;
+}
+
+html.dark-theme .bg-blue-100,
+html.dark-theme .bg-amber-100,
+html.dark-theme .bg-emerald-100,
+html.dark-theme .bg-indigo-100,
+html.dark-theme .bg-purple-100 {
+    background-color: #172538 !important;
+}
+
+html.dark-theme .text-gray-900,
+html.dark-theme .text-gray-800,
+html.dark-theme .text-slate-800,
+html.dark-theme .text-slate-700,
+html.dark-theme .text-amber-900,
+html.dark-theme .text-sky-900,
+html.dark-theme .text-blue-900,
+html.dark-theme .text-emerald-900,
+html.dark-theme .text-indigo-900,
+html.dark-theme .text-purple-900 {
+    color: #F2F5F7 !important;
+}
+
+html.dark-theme .text-gray-700,
+html.dark-theme .text-gray-600,
+html.dark-theme .text-gray-500,
+html.dark-theme .text-amber-800,
+html.dark-theme .text-sky-700,
+html.dark-theme .text-blue-700,
+html.dark-theme .text-emerald-700,
+html.dark-theme .text-indigo-700,
+html.dark-theme .text-purple-700 {
+    color: #cbd5e1 !important;
+}
+
+html.dark-theme .border-gray-200,
+html.dark-theme .border-gray-300,
+html.dark-theme .border-amber-200,
+html.dark-theme .border-amber-300,
+html.dark-theme .border-sky-200,
+html.dark-theme .border-sky-300,
+html.dark-theme .border-blue-200,
+html.dark-theme .border-indigo-200 {
+    border-color: #243247 !important;
+}
+
+html.dark-theme input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+html.dark-theme select,
+html.dark-theme textarea {
+    background-color: #09101a !important;
+    border-color: #293548 !important;
+    color: #F2F5F7 !important;
+}
+
+html.dark-theme #canvas-container {
+    background: #0b1219 !important;
+}
+
+html.dark-theme ::-webkit-scrollbar-thumb {
+    background: #334155;
+}
+
+/* ==========================================================================
+   Vastu Arc Operation / Transition Preloader (#vastu-action-preloader)
+   ========================================================================== */
+#vastu-action-preloader {
+    position: fixed;
+    inset: 0;
+    z-index: 99990;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: rgba(5, 10, 14, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease;
+}
+
+#vastu-action-preloader.active {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+#vastu-action-preloader .vastu-action-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 24px 36px;
+    border-radius: 20px;
+    background: rgba(10, 18, 28, 0.92);
+    border: 1px solid rgba(8, 213, 232, 0.35);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 0 36px rgba(8, 213, 232, 0.14);
+}
+
+#vastu-action-preloader .vastu-action-emblem {
+    width: 72px;
+    height: 72px;
+    animation: vastuActionPulse 1.4s ease-in-out infinite;
+}
+
+#vastu-action-preloader .vastu-action-arc {
+    stroke-dasharray: 180;
+    animation: vastuActionArcSweep 1.2s ease-in-out infinite;
+}
+
+#vastu-loader-text {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #F2F5F7;
+}
+
+@keyframes vastuActionPulse {
+    0%, 100% { transform: scale(0.96); opacity: 0.92; }
+    50% { transform: scale(1.03); opacity: 1; }
+}
+
+@keyframes vastuActionArcSweep {
+    0% { stroke-dashoffset: 180; opacity: 0.55; }
+    50% { stroke-dashoffset: 0; opacity: 1; }
+    100% { stroke-dashoffset: -180; opacity: 0.55; }
+}
+

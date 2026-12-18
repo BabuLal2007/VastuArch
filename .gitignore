@@ -1,11 +1,22 @@
-# Dependencies & OS files
+# Dependencies & caches
 node_modules/
+.npm/
+.cache/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local IDE & OS files
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
 *.log
 
-# Large downloaded asset pack archives (already extracted into assets/)
+# Raw downloaded asset pack archives (already extracted into digital vastuauch/assets/)
 *.zip
 
-# Exceeds GitHub's 100 MB single-file limit without Git LFS
+# Exceeds GitHub's 100 MiB individual file limit without Git LFS (and GitHub Pages cannot serve LFS pointers)
 digital vastuauch/assets/models/daycare/MOT019_talking-tube-handset-set.glb

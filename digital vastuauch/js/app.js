@@ -51,7 +51,9 @@ function updateUI() {
         if (btnDownload) btnDownload.style.display = 'flex';
     }
 
-    if (state.step === 3 && !['wall', 'offset', 'balcony_wall', 'door', 'window', 'room', 'edit', 'measure'].includes(state.drawMode)) {
+    if (state.step === 2 && !['wall', 'door', 'window', 'edit', 'measure'].includes(state.drawMode)) {
+        setDrawMode('edit');
+    } else if (state.step === 3 && !['wall', 'offset', 'balcony_wall', 'door', 'window', 'room', 'edit', 'measure'].includes(state.drawMode)) {
         setDrawMode('wall');
     } else if (state.step === 4 && !['asset_slab', 'asset_stair', 'asset_pillar', 'asset_void', 'edit', 'measure'].includes(state.drawMode)) {
         setDrawMode('asset_slab');
@@ -484,7 +486,34 @@ window.onload = function () {
     try { updateUI(); } catch (e) { console.error('Error updating UI:', e); }
     try { if (typeof updateCostEstimator === 'function') updateCostEstimator(); } catch (e) { console.error('Error updating cost estimator:', e); }
     try { if (typeof renderHomeProjects === 'function') renderHomeProjects(); } catch (e) { console.error('Error rendering home projects:', e); }
+    try {
+        const savedTheme = localStorage.getItem('vastuArcTheme') === 'dark' ? 'dark' : 'light';
+        applyAppTheme(savedTheme);
+    } catch (e) { applyAppTheme('light'); }
 };
+
+function applyAppTheme(mode) {
+    const isDark = (mode === 'dark');
+    if (document.documentElement) document.documentElement.classList.toggle('dark-theme', isDark);
+    if (document.body) document.body.classList.toggle('dark-theme', isDark);
+    try { localStorage.setItem('vastuArcTheme', isDark ? 'dark' : 'light'); } catch (e) {}
+
+    ['home-theme-toggle', 'workspace-theme-toggle'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.innerHTML = isDark
+            ? '<i class="fa-solid fa-sun text-amber-400"></i><span>Light</span>'
+            : '<i class="fa-solid fa-moon text-indigo-600"></i><span>Dark</span>';
+    });
+}
+
+function toggleAppTheme() {
+    const isCurrentlyDark = document.documentElement && document.documentElement.classList.contains('dark-theme');
+    applyAppTheme(isCurrentlyDark ? 'light' : 'dark');
+}
+
+window.applyAppTheme = applyAppTheme;
+window.toggleAppTheme = toggleAppTheme;
 
 function openArchitecturalStandardsModal() {
     const modal = document.getElementById('standards-modal-backdrop');
@@ -541,6 +570,44 @@ window.removeCurrentFloor = removeCurrentFloor;
 window.setDrawMode = setDrawMode;
 window.openArchitecturalStandardsModal = openArchitecturalStandardsModal;
 window.closeArchitecturalStandardsModal = closeArchitecturalStandardsModal;
+
+// Global Vastu Arc Transition / Heavy-Operation Preloader
+window._vastuLoaderTimer = null;
+window.showVastuLoader = function (label) {
+    const el = document.getElementById('vastu-action-preloader');
+    const txt = document.getElementById('vastu-loader-text');
+    if (txt) txt.textContent = label || 'Loading Vastu Arc...';
+    if (el) {
+        el.classList.add('active');
+        el.setAttribute('aria-hidden', 'false');
+    }
+};
+window.hideVastuLoader = function () {
+    const el = document.getElementById('vastu-action-preloader');
+    if (el) {
+        el.classList.remove('active');
+        el.setAttribute('aria-hidden', 'true');
+    }
+};
+window.runWithVastuLoader = function (label, fn) {
+    if (typeof fn !== 'function') return Promise.resolve();
+    window.showVastuLoader(label);
+    return new Promise((resolve) => {
+        requestAnimationFrame(() => {
+            setTimeout(async () => {
+                try {
+                    const res = await fn();
+                    resolve(res);
+                } catch (err) {
+                    console.error('[VastuLoader] Operation error:', err);
+                    resolve(null);
+                } finally {
+                    requestAnimationFrame(() => window.hideVastuLoader());
+                }
+            }, 24);
+        });
+    });
+};
 
 document.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';

@@ -1,4 +1,4 @@
-name: Deploy Vastu Arc to GitHub Pages
+name: Test and Deploy Vastu Arch to GitHub Pages
 
 on:
   push:
@@ -15,7 +15,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Geometry & Modeling Engine Tests
+        run: |
+          node tests/test_topo_stage1.js
+          node tests/test_topo_ops.js
+          node tests/test_modeling_advanced.js
+      - name: Syntax Check Application Scripts
+        run: |
+          find "digital vastuauch/js" -name "*.js" -print0 | xargs -0 -n1 node --check
+
   deploy:
+    needs: test
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

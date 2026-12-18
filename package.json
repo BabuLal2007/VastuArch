@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "serve": "npx serve \"digital vastuauch\" -l 8080"
+    "serve": "npx serve \"digital vastuauch\" -l 8080",
+    "test": "node tests/test_topo_stage1.js && node tests/test_topo_ops.js && node tests/test_modeling_advanced.js"
   },
   "license": "ISC"
 }

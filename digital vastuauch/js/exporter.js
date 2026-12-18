@@ -58,6 +58,8 @@ function serializeProjectData() {
             const { history, ...floorData } = f;
             return JSON.parse(JSON.stringify(floorData));
         }),
+        elevationElements: JSON.parse(JSON.stringify(state.elevationElements || [])),
+        modelingMeshes: JSON.parse(JSON.stringify(state.modelingMeshes || [])),
         currentFloorIndex: state.currentFloorIndex || 0
     };
 }
@@ -92,6 +94,12 @@ function applyProjectData(data, silent = false) {
     if (data.compound) {
         state.compound = Object.assign({}, data.compound, { enabled: false });
     }
+    state.elevationElements = Array.isArray(data.elevationElements)
+        ? JSON.parse(JSON.stringify(data.elevationElements))
+        : [];
+    state.modelingMeshes = Array.isArray(data.modelingMeshes)
+        ? JSON.parse(JSON.stringify(data.modelingMeshes))
+        : [];
 
     // 2. Restore Multi-Floor Array
     if (Array.isArray(data.floors) && data.floors.length > 0) {
@@ -139,14 +147,21 @@ function loadProjectJSON(event) {
         try {
             const data = typeof safeJsonParse === 'function' ? safeJsonParse(e.target.result, null) : JSON.parse(e.target.result);
             if (!data) throw new Error("Invalid or corrupt JSON file.");
-            applyProjectData(data, true);
+            const execImport = () => {
+                applyProjectData(data, true);
 
-            const importedName = file.name ? file.name.replace(/\.json$/i, '') : 'Imported Project';
-            state.currentProjectId = null;
-            state.currentProjectName = importedName;
-            if (typeof saveCurrentProject === 'function') saveCurrentProject(true);
-            if (typeof openWorkspace === 'function') openWorkspace();
-            if (typeof showToast === 'function') showToast(`Imported "${importedName}"`, 'success');
+                const importedName = file.name ? file.name.replace(/\.json$/i, '') : 'Imported Project';
+                state.currentProjectId = null;
+                state.currentProjectName = importedName;
+                if (typeof saveCurrentProject === 'function') saveCurrentProject(true);
+                if (typeof openWorkspace === 'function') openWorkspace();
+                if (typeof showToast === 'function') showToast(`Imported "${importedName}"`, 'success');
+            };
+            if (typeof window.runWithVastuLoader === 'function') {
+                window.runWithVastuLoader('Opening Project...', execImport);
+            } else {
+                execImport();
+            }
         } catch (err) {
             console.error("Error loading project JSON:", err);
             if (typeof showToast === 'function') showToast("Failed to load project: " + err.message, "error");

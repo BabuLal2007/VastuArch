@@ -205,6 +205,10 @@ function saveCurrentProject(silent = false) {
     localStorage.setItem(ACTIVE_PROJECT_ID_KEY, projId);
     updateActiveProjectBadge();
 
+    if (window.VastuAuth && typeof window.VastuAuth.saveProjectToCloud === 'function') {
+        window.VastuAuth.saveProjectToCloud(projects[0]);
+    }
+
     if (!silent && typeof showToast === 'function') {
         showToast(`Saved "${projName}"`, 'success');
     }
@@ -237,6 +241,31 @@ function renameCurrentProject() {
     }
 }
 
+function renameSavedProject(projectId) {
+    const projects = getSavedProjects();
+    const proj = projects.find(p => p.id === projectId);
+    if (!proj) return;
+
+    const current = proj.name || 'Untitled Project';
+    const nextName = prompt('Rename project:', current);
+    if (!nextName || !nextName.trim() || nextName.trim() === current) return;
+
+    proj.name = nextName.trim();
+    proj.updatedAt = new Date().toISOString();
+    setSavedProjects(projects);
+
+    if (state.currentProjectId === projectId) {
+        state.currentProjectName = proj.name;
+        const lbl = document.getElementById('active-project-name-label');
+        if (lbl) lbl.textContent = proj.name;
+    }
+    renderHomeProjects();
+    if (window.VastuAuth && typeof window.VastuAuth.saveProjectToCloud === 'function') {
+        window.VastuAuth.saveProjectToCloud(proj);
+    }
+    if (typeof showToast === 'function') showToast(`Renamed to "${proj.name}"`, 'success');
+}
+
 function duplicateSavedProject(projectId) {
     const projects = getSavedProjects();
     const proj = projects.find(p => p.id === projectId);
@@ -252,6 +281,9 @@ function duplicateSavedProject(projectId) {
     projects.unshift(copy);
     setSavedProjects(projects);
     renderHomeProjects();
+    if (window.VastuAuth && typeof window.VastuAuth.saveProjectToCloud === 'function') {
+        window.VastuAuth.saveProjectToCloud(copy);
+    }
     if (typeof showToast === 'function') showToast(`Duplicated "${proj.name}"`, 'info');
 }
 
@@ -269,6 +301,9 @@ function deleteSavedProject(projectId) {
         localStorage.removeItem(ACTIVE_PROJECT_ID_KEY);
     }
     renderHomeProjects();
+    if (window.VastuAuth && typeof window.VastuAuth.deleteProjectFromCloud === 'function') {
+        window.VastuAuth.deleteProjectFromCloud(projectId);
+    }
     if (typeof showToast === 'function') showToast(`Deleted "${proj.name}"`, 'info');
 }
 
@@ -300,15 +335,139 @@ function formatProjectDate(iso) {
     }
 }
 
+let showAllDashboardProjects = false;
+
+function toggleViewAllProjects() {
+    showAllDashboardProjects = !showAllDashboardProjects;
+    const btn = document.getElementById('btn-view-all-projects');
+    if (btn) btn.innerHTML = showAllDashboardProjects ? 'Show Recent <i class="fa-solid fa-chevron-up ml-1"></i>' : 'View All <i class="fa-solid fa-arrow-right ml-1"></i>';
+    renderHomeProjects();
+}
+
+function renderProjectPlanPreviewSVG(proj) {
+    const d = (proj && proj.data) || {};
+    const floors = Array.isArray(d.floors) ? d.floors : [];
+    const flr = floors[0] || {};
+    const walls = [...(flr.outerWalls || []), ...(flr.partitions || [])];
+    const rooms = flr.rooms || [];
+    const poly = Array.isArray(d.boundaryPolygon) ? d.boundaryPolygon : [];
+
+    const pts = [];
+    poly.forEach(pt => { if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) pts.push({ x: pt.x, y: pt.y }); });
+    walls.forEach(w => {
+        if (w && Number.isFinite(w.x1) && Number.isFinite(w.y1)) pts.push({ x: w.x1, y: w.y1 });
+        if (w && Number.isFinite(w.x2) && Number.isFinite(w.y2)) pts.push({ x: w.x2, y: w.y2 });
+    });
+
+    if (pts.length < 2) {
+        const dims = d.dimensions || { w: 30, l: 50 };
+        const rw = Math.max(40, Math.min(180, (dims.w || 30) * 2.4));
+        const rh = Math.max(36, Math.min(76, (dims.l || 50) * 1.4));
+        const rx = (240 - rw) / 2;
+        const ry = (96 - rh) / 2;
+        return `<svg viewBox="0 0 240 96" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+            <rect width="240" height="96" fill="#f3f4f6"/>
+            <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="#ffffff" stroke="#1e293b" stroke-width="2.2"/>
+            <line x1="${rx + rw * 0.45}" y1="${ry}" x2="${rx + rw * 0.45}" y2="${ry + rh}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="3 2"/>
+            <line x1="${rx}" y1="${ry + rh * 0.55}" x2="${rx + rw}" y2="${ry + rh * 0.55}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="3 2"/>
+            <text x="120" y="51" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="700" font-family="Inter, sans-serif">${dims.w || 30}' × ${dims.l || 50}' PLAN</text>
+        </svg>`;
+    }
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    pts.forEach(pt => {
+        if (pt.x < minX) minX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y > maxY) maxY = pt.y;
+    });
+    const spanX = Math.max(10, maxX - minX);
+    const spanY = Math.max(10, maxY - minY);
+    const pad = 10;
+    const vw = 240 - pad * 2;
+    const vh = 96 - pad * 2;
+    const sc = Math.min(vw / spanX, vh / spanY);
+    const ox = (240 - spanX * sc) / 2 - minX * sc;
+    const oy = (96 - spanY * sc) / 2 - minY * sc;
+    const tx = (x) => (x * sc + ox).toFixed(1);
+    const ty = (y) => (y * sc + oy).toFixed(1);
+
+    let inner = '';
+    if (poly.length >= 3) {
+        const dStr = poly.map((pt, idx) => `${idx === 0 ? 'M' : 'L'}${tx(pt.x)},${ty(pt.y)}`).join(' ') + ' Z';
+        inner += `<path d="${dStr}" fill="#fdf8f0" stroke="#cbd5e1" stroke-width="1"/>`;
+    }
+    const roomColors = ['#fef3c7', '#e0f2fe', '#dcfce7', '#f3e8ff', '#ffe4e6'];
+    rooms.forEach((r, idx) => {
+        if (r && Number.isFinite(r.x1) && Number.isFinite(r.x2)) {
+            const x = Math.min(r.x1, r.x2), y = Math.min(r.y1, r.y2);
+            const w = Math.abs(r.x2 - r.x1), h = Math.abs(r.y2 - r.y1);
+            inner += `<rect x="${tx(x)}" y="${ty(y)}" width="${(w * sc).toFixed(1)}" height="${(h * sc).toFixed(1)}" fill="${roomColors[idx % roomColors.length]}" opacity="0.7"/>`;
+        }
+    });
+    walls.forEach(w => {
+        if (!w || !Number.isFinite(w.x1)) return;
+        const isOpening = (w.type === 'door' || w.type === 'window' || w.type === 'balcony_wall');
+        const stroke = isOpening ? (w.type === 'door' ? '#d97706' : '#0284c7') : '#1e293b';
+        const sw = isOpening ? '2' : (flr.outerWalls && flr.outerWalls.includes(w) ? '2.4' : '1.4');
+        inner += `<line x1="${tx(w.x1)}" y1="${ty(w.y1)}" x2="${tx(w.x2)}" y2="${ty(w.y2)}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="square"/>`;
+    });
+
+    return `<svg viewBox="0 0 240 96" class="w-full h-full" xmlns="http://www.w3.org/2000/svg"><rect width="240" height="96" fill="#eef2f6"/>${inner}</svg>`;
+}
+
+function switchDashboardNav(section) {
+    const navIds = ['home', 'projects', 'templates', 'assets', 'settings', 'help'];
+    navIds.forEach(id => {
+        const btn = document.getElementById(`dash-nav-${id}`);
+        if (!btn) return;
+        const active = (id === section);
+        btn.className = active
+            ? 'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs shadow-md shadow-blue-600/25 transition cursor-pointer'
+            : 'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 font-semibold text-xs transition cursor-pointer';
+    });
+
+    const hero = document.getElementById('dash-hero-banner');
+    const createCol = document.getElementById('dash-create-col');
+    const projectsCol = document.getElementById('dash-projects-col');
+    const templatesSection = document.getElementById('dash-templates-section');
+
+    if (section === 'home') {
+        if (hero) hero.classList.remove('hidden');
+        if (createCol) createCol.classList.remove('hidden');
+        if (projectsCol) { projectsCol.classList.remove('hidden'); projectsCol.className = 'lg:col-span-8'; }
+        if (templatesSection) templatesSection.classList.add('hidden');
+    } else if (section === 'projects') {
+        if (hero) hero.classList.add('hidden');
+        if (createCol) createCol.classList.add('hidden');
+        if (projectsCol) { projectsCol.classList.remove('hidden'); projectsCol.className = 'lg:col-span-12'; }
+        if (templatesSection) templatesSection.classList.add('hidden');
+        showAllDashboardProjects = true;
+        renderHomeProjects();
+    } else if (section === 'templates') {
+        if (hero) hero.classList.add('hidden');
+        if (createCol) createCol.classList.add('hidden');
+        if (projectsCol) projectsCol.classList.add('hidden');
+        if (templatesSection) templatesSection.classList.remove('hidden');
+    } else if (section === 'assets') {
+        if (typeof openAssetLibraryModal === 'function') openAssetLibraryModal();
+    } else if (section === 'settings') {
+        if (typeof openAccountModal === 'function') openAccountModal('settings');
+    } else if (section === 'help') {
+        if (typeof openArchitecturalStandardsModal === 'function') openArchitecturalStandardsModal();
+    }
+}
+
 function renderHomeProjects() {
     const grid = document.getElementById('saved-projects-grid');
     const countBadge = document.getElementById('saved-projects-count');
     if (!grid) return;
 
-    const projects = getSavedProjects();
-    if (countBadge) countBadge.textContent = `${projects.length} ${projects.length === 1 ? 'Project' : 'Projects'}`;
+    const allProjects = getSavedProjects();
+    const projects = showAllDashboardProjects ? allProjects : allProjects.slice(0, 6);
+    if (countBadge) countBadge.textContent = `${allProjects.length} ${allProjects.length === 1 ? 'Project' : 'Projects'}`;
 
-    if (projects.length === 0) {
+    if (allProjects.length === 0) {
         grid.innerHTML = `
             <div class="col-span-full bg-white border-2 border-dashed border-gray-200 rounded-2xl p-10 text-center">
                 <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-2xl">
@@ -331,38 +490,50 @@ function renderHomeProjects() {
         const areaSqFt = Math.round((dims.w || 30) * (dims.l || 50) * floors);
         const safeName = String(proj.name || 'Untitled Project').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const safeId = String(proj.id).replace(/'/g, '');
+        const previewSvg = renderProjectPlanPreviewSVG(proj);
 
         return `
             <div class="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs hover:shadow-md hover:border-blue-300 transition flex flex-col justify-between group">
                 <div>
-                    <div class="flex items-start justify-between gap-2 mb-2">
+                    <div class="flex items-start justify-between gap-2 mb-2.5">
                         <div class="flex items-center gap-2.5 min-w-0">
-                            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 font-bold text-base">
-                                <i class="fa-solid fa-house-chimney"></i>
+                            <div class="w-9 h-9 rounded-xl bg-[#050A0E] border border-cyan-500/30 flex items-center justify-center shrink-0 shadow-xs">
+                                <svg class="w-5 h-5" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                    <path d="M8 26H17L28 44L25 49L12 29H8Z" fill="#F2F5F7"/>
+                                    <path d="M18 29L35 13L55 40H48L35 21L23 31Z" fill="#F2F5F7"/>
+                                    <path d="M24 50C31 32 45 24 59 31C46 27 33 36 27 53Z" fill="#08D5E8"/>
+                                </svg>
                             </div>
                             <div class="min-w-0">
                                 <h3 class="font-bold text-gray-800 text-sm truncate" title="${safeName}">${safeName}</h3>
-                                <p class="text-[11px] text-gray-400">${formatProjectDate(proj.updatedAt || proj.createdAt)}</p>
+                                <p class="text-[11px] text-gray-400"><i class="fa-regular fa-calendar mr-1"></i>${formatProjectDate(proj.updatedAt || proj.createdAt)}</p>
                             </div>
                         </div>
-                        <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold shrink-0">${floors} ${floors === 1 ? 'Floor' : 'Floors'}</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold shrink-0">${floors} ${floors === 1 ? 'Floor' : 'Floors'}</span>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-2 my-3 bg-gray-50 rounded-xl p-2.5 border border-gray-100 text-xs">
+                    <div class="w-full h-24 rounded-xl overflow-hidden border border-gray-200/80 mb-2.5 bg-slate-100 cursor-pointer" onclick="openSavedProject('${safeId}')" title="Click to open floor plan">
+                        ${previewSvg}
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 mb-3 text-xs px-0.5">
                         <div>
                             <span class="text-[10px] text-gray-400 uppercase font-bold block">Plot</span>
-                            <span class="font-bold text-gray-700">${plotLabel}</span>
+                            <span class="font-bold text-gray-800">${plotLabel}</span>
                         </div>
                         <div class="text-right">
                             <span class="text-[10px] text-gray-400 uppercase font-bold block">Est. Area</span>
-                            <span class="font-bold text-emerald-700">${areaSqFt.toLocaleString()} sq.ft</span>
+                            <span class="font-bold text-emerald-600">${areaSqFt.toLocaleString()} sq.ft</span>
                         </div>
                     </div>
                 </div>
 
-                <div class="flex items-center gap-1.5 pt-2 border-t border-gray-100">
+                <div class="flex items-center gap-1.5 pt-2.5 border-t border-gray-100">
                     <button type="button" onclick="openSavedProject('${safeId}')" class="flex-1 py-1.5 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
                         <i class="fa-solid fa-folder-open"></i> Open
+                    </button>
+                    <button type="button" onclick="renameSavedProject('${safeId}')" class="p-1.5 bg-gray-100 hover:bg-amber-50 text-gray-700 hover:text-amber-600 rounded-lg text-xs transition cursor-pointer" title="Rename Project">
+                        <i class="fa-solid fa-pen-to-square"></i>
                     </button>
                     <button type="button" onclick="exportSavedProjectJSON('${safeId}')" class="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs transition cursor-pointer" title="Download .json">
                         <i class="fa-solid fa-download"></i>
@@ -378,6 +549,9 @@ function renderHomeProjects() {
         `;
     }).join('');
 }
+
+window.toggleViewAllProjects = toggleViewAllProjects;
+window.switchDashboardNav = switchDashboardNav;
 
 function loadAllModelsTestMap() {
     if (typeof closeAssetLibraryModal === 'function') closeAssetLibraryModal();
@@ -617,6 +791,7 @@ window.createNewProject = createNewProject;
 window.saveCurrentProject = saveCurrentProject;
 window.openSavedProject = openSavedProject;
 window.renameCurrentProject = renameCurrentProject;
+window.renameSavedProject = renameSavedProject;
 window.duplicateSavedProject = duplicateSavedProject;
 window.deleteSavedProject = deleteSavedProject;
 window.exportSavedProjectJSON = exportSavedProjectJSON;

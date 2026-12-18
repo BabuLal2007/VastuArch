@@ -72,9 +72,13 @@ var state = {
     showDimensions: true,
     pixelsPerFoot: 15,
     stairSettings: {
-        layout: 'u_shape',  // 'u_shape' | 'l_shape' | 'straight'
-        numSteps: 20,       // 19, 20, 21 steps for 11 ft height
+        layout: 'u_shape',  // 'u_shape' | 'u_lift' | 'l_shape' | 'dog_legged' | 'spiral' | 'straight'
+        numSteps: 20,       // 17, 19, 20, 21 steps for 11 ft height
         flightWidthFt: 3.0, // 3.0, 3.5, 4.0 ft
+        centerWidthFt: 5.5, // Adjustable central well/lift width for u_lift (ft)
+        centerDepthFt: 5.5, // Adjustable central lift depth for u_lift (ft)
+        rearSteps: 5,       // Number of steps in the rear/back flight of u_lift (4-5 typical)
+        hasCenterLift: true,// Install/remove center lift in u_lift
         autoCutout: true,   // Automatic Roof/Ceiling Cutout (Void)
         flip: false,
         totalHeightFt: 11.0 // 11 ft standard building height
@@ -945,6 +949,10 @@ function createStaircaseAsset(cx, cy, layout = 'u_shape', options = {}) {
     const treadIn = options.treadIn || sSet.treadIn || 10;
     const splitLanding = options.splitLanding !== undefined ? !!options.splitLanding : !!sSet.splitLanding;
     const lArmStepsOpt = options.lArmSteps !== undefined ? options.lArmSteps : sSet.lArmSteps;
+    const centerWidthFt = Math.max(1.0, Math.min(12.0, parseFloat(options.centerWidthFt !== undefined ? options.centerWidthFt : (sSet.centerWidthFt !== undefined ? sSet.centerWidthFt : 5.5)) || 5.5));
+    const centerDepthFt = Math.max(3.0, Math.min(10.0, parseFloat(options.centerDepthFt !== undefined ? options.centerDepthFt : (sSet.centerDepthFt !== undefined ? sSet.centerDepthFt : 5.5)) || 5.5));
+    const rearSteps = Math.max(2, Math.min(10, parseInt(options.rearSteps !== undefined ? options.rearSteps : (sSet.rearSteps !== undefined ? sSet.rearSteps : 5), 10) || 5));
+    const hasCenterLift = options.hasCenterLift !== undefined ? !!options.hasCenterLift : (sSet.hasCenterLift !== undefined ? !!sSet.hasCenterLift : true);
     const totalHeightFt = 11.0;
     const autoCutout = options.autoCutout !== undefined ? options.autoCutout : (sSet.autoCutout !== undefined ? sSet.autoCutout : true);
     const rotation = options.rotation !== undefined ? options.rotation : (sSet.rotation || 0);
@@ -960,6 +968,16 @@ function createStaircaseAsset(cx, cy, layout = 'u_shape', options = {}) {
         widthFt = flightWidthFt * 2 + wellGapFt;
         const treadsPerFlight = Math.max(1, Math.floor((numSteps - landingSteps) / 2));
         lengthFt = 3.0 + treadsPerFlight * treadFt;
+    } else if (layout === 'u_lift') {
+        // 3-sided wrap around central lift: [CornerLanding + RearFlight(rearSteps) + CornerLanding] on left,
+        // Bottom Flight 1 & Top Flight 3 wrapping top & bottom of the central lift (door opens to +X lobby)
+        const remSteps = Math.max(2, numSteps - rearSteps - landingSteps * 2);
+        const f1Steps = Math.max(1, Math.ceil(remSteps / 2));
+        const f3Steps = Math.max(1, remSteps - f1Steps);
+        const sideRunFt = Math.max(centerWidthFt, Math.max(f1Steps, f3Steps) * treadFt);
+        const rearRunFt = Math.max(centerDepthFt, rearSteps * treadFt);
+        widthFt = flightWidthFt + sideRunFt;
+        lengthFt = flightWidthFt * 2 + rearRunFt;
     } else if (layout === 'dog_legged') {
         widthFt = flightWidthFt * 2;
         const treadsPerFlight = Math.max(1, Math.floor((numSteps - landingSteps) / 2));
@@ -993,6 +1011,10 @@ function createStaircaseAsset(cx, cy, layout = 'u_shape', options = {}) {
         treadIn: parseFloat(treadIn.toFixed(2)),
         splitLanding: splitLanding,
         lArmSteps: lArmStepsOpt ? parseInt(lArmStepsOpt, 10) : undefined,
+        centerWidthFt: centerWidthFt,
+        centerDepthFt: centerDepthFt,
+        rearSteps: rearSteps,
+        hasCenterLift: hasCenterLift,
         totalHeightFt: totalHeightFt,
         numSteps: numSteps,
         autoCutout: autoCutout,

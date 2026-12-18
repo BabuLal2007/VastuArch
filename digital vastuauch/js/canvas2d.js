@@ -600,9 +600,78 @@ function changeSelectedWallHeight(heightFt) {
     const w = state.selectedObj.item;
     saveHistory();
     w.heightFt = parseFloat(heightFt) || 11.0;
+    delete w.heightStartFt;
+    delete w.heightEndFt;
     draw2D();
-    if (state.step === 6 && typeof generate3D === 'function') generate3D();
+    if (typeof triggerActiveRenderers === 'function') triggerActiveRenderers();
+    else if (state.step === 6 && typeof generate3D === 'function') generate3D();
 }
+
+function changeSelectedWallEndHeights(startFt, endFt) {
+    if (!state.selectedObj || !state.selectedObj.item) return;
+    const w = state.selectedObj.item;
+    saveHistory();
+    const baseH = parseFloat(w.heightFt) || 11.0;
+    if (startFt !== null && startFt !== undefined) {
+        w.heightStartFt = Math.max(1, Math.min(30, parseFloat(startFt) || baseH));
+    } else if (w.heightStartFt === undefined) {
+        w.heightStartFt = baseH;
+    }
+    if (endFt !== null && endFt !== undefined) {
+        w.heightEndFt = Math.max(1, Math.min(30, parseFloat(endFt) || baseH));
+    } else if (w.heightEndFt === undefined) {
+        w.heightEndFt = baseH;
+    }
+    draw2D();
+    if (typeof triggerActiveRenderers === 'function') triggerActiveRenderers();
+    else if (typeof generate3D === 'function') generate3D();
+}
+
+function applySelectedWallSlant(mode) {
+    if (!state.selectedObj || !state.selectedObj.item) return;
+    const w = state.selectedObj.item;
+    const baseH = parseFloat(w.heightFt) || 11.0;
+    if (mode === 'up') {
+        changeSelectedWallEndHeights(Math.max(2, baseH - 2.5), baseH + 2.5);
+    } else if (mode === 'down') {
+        changeSelectedWallEndHeights(baseH + 2.5, Math.max(2, baseH - 2.5));
+    } else {
+        changeSelectedWallHeight(baseH);
+    }
+    if (typeof showObjectInspector === 'function') showObjectInspector();
+}
+
+window.changeSelectedWallEndHeights = changeSelectedWallEndHeights;
+window.applySelectedWallSlant = applySelectedWallSlant;
+
+function update3DElevationElementProp(id, key, val) {
+    if (!Array.isArray(state.elevationElements)) return;
+    const el = state.elevationElements.find(x => x && x.id === id);
+    if (!el) return;
+    if (key.startsWith('pos.')) el.position[key.split('.')[1]] = parseFloat(val) || 0;
+    else if (key.startsWith('rot.')) el.rotation[key.split('.')[1]] = parseFloat(val) || 0;
+    else if (key.startsWith('mat.')) {
+        if (!el.materials) el.materials = { primary: {} };
+        if (!el.materials.primary) el.materials.primary = {};
+        el.materials.primary[key.split('.')[1]] = val;
+    } else {
+        if (!el.params) el.params = {};
+        el.params[key] = val;
+    }
+    if (typeof saveCurrentProject === 'function') saveCurrentProject(true);
+    if (typeof generate3D === 'function') generate3D(true);
+}
+
+function delete3DElevationElement(id) {
+    if (!Array.isArray(state.elevationElements)) return;
+    state.elevationElements = state.elevationElements.filter(x => x && x.id !== id);
+    if (typeof deselect3DObject === 'function') deselect3DObject();
+    if (typeof saveCurrentProject === 'function') saveCurrentProject(true);
+    if (typeof generate3D === 'function') generate3D(true);
+}
+
+window.update3DElevationElementProp = update3DElevationElementProp;
+window.delete3DElevationElement = delete3DElevationElement;
 
 function changeSelectedWallElevation(baseElevFt) {
     if (!state.selectedObj || !state.selectedObj.item) return;
@@ -782,21 +851,75 @@ function drawDoor2D(wall) {
         return;
     }
 
-    if (wall.subType === 'sliding') {
-        // Sliding Double Bypass Door Panels
-        const halfR = r / 2;
-        ctx.strokeStyle = '#78350f';
+    if (wall.subType === 'sliding' || (wall.gateOpenType && wall.gateOpenType.includes('slide') || wall.gateOpenType && wall.gateOpenType.startsWith('telescopic_'))) {
+        const openMode = wall.gateOpenType || 'sliding';
+        ctx.strokeStyle = '#334155';
         ctx.lineWidth = 2.5 / state.zoom;
-        // Track 1
-        ctx.beginPath();
-        ctx.moveTo(x1 + nx * (ht * 0.3), y1 + ny * (ht * 0.3));
-        ctx.lineTo(x1 + Math.cos(wallAngle) * (halfR + 5) + nx * (ht * 0.3), y1 + Math.sin(wallAngle) * (halfR + 5) + ny * (ht * 0.3));
-        ctx.stroke();
-        // Track 2
-        ctx.beginPath();
-        ctx.moveTo(x1 + Math.cos(wallAngle) * halfR - nx * (ht * 0.3), y1 + Math.sin(wallAngle) * halfR - ny * (ht * 0.3));
-        ctx.lineTo(x2 - nx * (ht * 0.3), y2 - ny * (ht * 0.3));
-        ctx.stroke();
+        const panels = openMode === 'telescopic_3' ? 3 : (openMode === 'telescopic_2' || openMode === 'biparting_slide' || wall.subType === 'sliding' ? 2 : 1);
+        for (let p = 0; p < panels; p++) {
+            const off = (p - (panels - 1) / 2) * (ht * 0.45);
+            const tStart = openMode === 'biparting_slide' ? (p === 0 ? 0 : 0.5) : (p / panels) * 0.92;
+            const tEnd = openMode === 'biparting_slide' ? (p === 0 ? 0.5 : 1) : Math.min(1, tStart + (1 / panels) + 0.05);
+            ctx.beginPath();
+            ctx.moveTo(x1 + Math.cos(wallAngle) * (r * tStart) + nx * off, y1 + Math.sin(wallAngle) * (r * tStart) + ny * off);
+            ctx.lineTo(x1 + Math.cos(wallAngle) * (r * tEnd) + nx * off, y1 + Math.sin(wallAngle) * (r * tEnd) + ny * off);
+            ctx.stroke();
+        }
+        // Dashed retract pocket indicator
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.lineWidth = 1.4 / state.zoom;
+        ctx.setLineDash([4 / state.zoom, 3 / state.zoom]);
+        const dirSign = openMode === 'single_slide_right' ? 1 : -1;
+        if (openMode === 'biparting_slide') {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1 + ny * (ht * 0.5)); ctx.lineTo(x1 - Math.cos(wallAngle) * (r * 0.48), y1 - Math.sin(wallAngle) * (r * 0.48) + ny * (ht * 0.5));
+            ctx.moveTo(x2, y2 + ny * (ht * 0.5)); ctx.lineTo(x2 + Math.cos(wallAngle) * (r * 0.48), y2 + Math.sin(wallAngle) * (r * 0.48) + ny * (ht * 0.5));
+            ctx.stroke();
+        } else {
+            const retractLen = openMode === 'telescopic_3' ? r * 0.36 : (openMode === 'telescopic_2' ? r * 0.52 : r * 0.95);
+            const basePt = dirSign < 0 ? { x: x1, y: y1 } : { x: x2, y: y2 };
+            ctx.beginPath();
+            ctx.moveTo(basePt.x + nx * (ht * 0.5), basePt.y + ny * (ht * 0.5));
+            ctx.lineTo(basePt.x + dirSign * Math.cos(wallAngle) * retractLen + nx * (ht * 0.5), basePt.y + dirSign * Math.sin(wallAngle) * retractLen + ny * (ht * 0.5));
+            ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+        return;
+    }
+
+    if (wall.gateOpenType === 'double_swing_inward' || wall.gateOpenType === 'three_section_wicket') {
+        const isThreeSec = wall.gateOpenType === 'three_section_wicket';
+        const sections = isThreeSec
+            ? [{ t0: 0, t1: 0.28, hingeAtStart: true }, { t0: 0.28, t1: 0.64, hingeAtStart: true }, { t0: 0.64, t1: 1.0, hingeAtStart: false }]
+            : [{ t0: 0, t1: 0.5, hingeAtStart: true }, { t0: 0.5, t1: 1.0, hingeAtStart: false }];
+        sections.forEach(sec => {
+            const secLen = r * (sec.t1 - sec.t0);
+            const hx = x1 + Math.cos(wallAngle) * (r * (sec.hingeAtStart ? sec.t0 : sec.t1));
+            const hy = y1 + Math.sin(wallAngle) * (r * (sec.hingeAtStart ? sec.t0 : sec.t1));
+            const baseA = sec.hingeAtStart ? wallAngle : wallAngle + Math.PI;
+            const sDir = sec.hingeAtStart ? swing : -swing;
+            const endA = baseA + sDir * (Math.PI / 2);
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.08)';
+            ctx.beginPath();
+            ctx.moveTo(hx, hy);
+            ctx.arc(hx, hy, secLen, baseA, endA, sDir === -1);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 1.4 / state.zoom;
+            ctx.setLineDash([4 / state.zoom, 3 / state.zoom]);
+            ctx.beginPath();
+            ctx.arc(hx, hy, secLen, baseA, endA, sDir === -1);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 3 / state.zoom;
+            ctx.beginPath();
+            ctx.moveTo(hx, hy);
+            ctx.lineTo(hx + Math.cos(endA) * secLen, hy + Math.sin(endA) * secLen);
+            ctx.stroke();
+        });
         ctx.restore();
         return;
     }
@@ -917,6 +1040,18 @@ function drawWindow2D(wall) {
     ctx.restore();
 }
 
+function getDoorOpeningWidthFt(subType, rawFt) {
+    const hasCustom = Number.isFinite(rawFt) && rawFt > 0;
+    if (subType === 'entrance') return hasCustom ? Math.max(4, Math.min(5, rawFt)) : 4.0;
+    if (subType && subType.startsWith('steel_gate_')) return hasCustom ? Math.max(4, Math.min(16, rawFt)) : 10.0;
+    if (subType === 'channel') return hasCustom ? Math.max(3, Math.min(15, rawFt)) : 6.0;
+    if (subType === 'double_panel') return hasCustom ? Math.max(4, Math.min(7, rawFt)) : 5.0;
+    if (subType === 'glass_sliding') return hasCustom ? Math.max(5, Math.min(12, rawFt)) : 6.0;
+    if (subType === 'french_glass') return hasCustom ? Math.max(3, Math.min(6, rawFt)) : 4.0;
+    if (subType === 'louvered') return hasCustom ? Math.max(2.25, Math.min(3.5, rawFt)) : 2.5;
+    return hasCustom ? Math.max(2.5, Math.min(4, rawFt)) : 3.0;
+}
+
 function splitWallWithOpening(wall, pStart, pEnd, type, subType, targetList) {
     if (!wall || !targetList) return null;
     const idx = targetList.indexOf(wall);
@@ -933,14 +1068,7 @@ function splitWallWithOpening(wall, pStart, pEnd, type, subType, targetList) {
 
     let openingLen = Math.hypot(pEnd.x - pStart.x, pEnd.y - pStart.y);
     if (type === 'door') {
-        let lenFt = openingLen / state.pixelsPerFoot;
-        if (subType === 'entrance') lenFt = Math.max(4, Math.min(lenFt, 5));
-        else if (subType === 'channel') lenFt = Math.max(3, Math.min(lenFt, 15));
-        else if (subType === 'double_panel') lenFt = Math.max(4, Math.min(lenFt, 7));
-        else if (subType === 'glass_sliding') lenFt = Math.max(5, Math.min(lenFt, 12));
-        else if (subType === 'french_glass') lenFt = Math.max(3, Math.min(lenFt, 6));
-        else if (subType === 'louvered') lenFt = Math.max(2.25, Math.min(lenFt, 3.5));
-        else lenFt = Math.max(2.5, Math.min(lenFt, 4));
+        const lenFt = getDoorOpeningWidthFt(subType, openingLen / state.pixelsPerFoot);
         openingLen = lenFt * state.pixelsPerFoot;
     } else if (type === 'window') {
         let lenFt = Math.max(1.5, Math.min(12, openingLen / state.pixelsPerFoot));
@@ -968,7 +1096,7 @@ function splitWallWithOpening(wall, pStart, pEnd, type, subType, targetList) {
 
     // 1. Left Wall Segment
     if (Math.hypot(cutA.x - wall.x1, cutA.y - wall.y1) > 2) {
-        targetList.push({
+        const leftSeg = {
             x1: wall.x1,
             y1: wall.y1,
             x2: cutA.x,
@@ -976,7 +1104,11 @@ function splitWallWithOpening(wall, pStart, pEnd, type, subType, targetList) {
             type: wall.type || 'wall',
             thickness: wall.thickness || 'thin',
             customMaterial: wall.customMaterial || null
-        });
+        };
+        if (wall.heightFt !== undefined) leftSeg.heightFt = wall.heightFt;
+        if (wall.isOuterBoundary) leftSeg.isOuterBoundary = true;
+        if (wall.classification) leftSeg.classification = wall.classification;
+        targetList.push(leftSeg);
     }
 
     // 2. Door/Window Opening Segment
@@ -991,11 +1123,28 @@ function splitWallWithOpening(wall, pStart, pEnd, type, subType, targetList) {
         swing: 1,
         customMaterial: wall.customMaterial || null
     };
+    if (wall.heightFt !== undefined) openingItem.heightFt = wall.heightFt;
+    if (wall.isOuterBoundary) openingItem.isOuterBoundary = true;
+    if (wall.classification) openingItem.classification = wall.classification;
+    if (type === 'door' && ((subType && subType.startsWith('steel_gate_')) || wall.isOuterBoundary)) {
+        const gH = (state.outerBoundary && Number(state.outerBoundary.gateHeightFt)) || Number(wall.heightFt) || 5;
+        openingItem.gateHeightFt = Math.max(4, Math.min(6, gH));
+        openingItem.gateOpenType = (state.outerBoundary && state.outerBoundary.gateOpenType) || 'double_swing_inward';
+        // Force inward swing relative to plot centroid so gates never swing onto the road
+        if (state.boundaryPolygon && state.boundaryPolygon.length >= 3) {
+            const pcx = state.boundaryPolygon.reduce((s, pt) => s + pt.x, 0) / state.boundaryPolygon.length;
+            const pcy = state.boundaryPolygon.reduce((s, pt) => s + pt.y, 0) / state.boundaryPolygon.length;
+            const mx = (doorP1.x + doorP2.x) * 0.5, my = (doorP1.y + doorP2.y) * 0.5;
+            const wa = Math.atan2(doorP2.y - doorP1.y, doorP2.x - doorP1.x);
+            const dotInward = (-Math.sin(wa)) * (pcx - mx) + Math.cos(wa) * (pcy - my);
+            openingItem.swing = dotInward >= 0 ? 1 : -1;
+        }
+    }
     targetList.push(openingItem);
 
     // 3. Right Wall Segment
     if (Math.hypot(wall.x2 - cutB.x, wall.y2 - cutB.y) > 2) {
-        targetList.push({
+        const rightSeg = {
             x1: cutB.x,
             y1: cutB.y,
             x2: wall.x2,
@@ -1003,7 +1152,11 @@ function splitWallWithOpening(wall, pStart, pEnd, type, subType, targetList) {
             type: wall.type || 'wall',
             thickness: wall.thickness || 'thin',
             customMaterial: wall.customMaterial || null
-        });
+        };
+        if (wall.heightFt !== undefined) rightSeg.heightFt = wall.heightFt;
+        if (wall.isOuterBoundary) rightSeg.isOuterBoundary = true;
+        if (wall.classification) rightSeg.classification = wall.classification;
+        targetList.push(rightSeg);
     }
 
     return openingItem;
@@ -1470,6 +1623,191 @@ function drawStaircase2D(asset, isGhost = false) {
         ctx.fillText('11\'', f2MidX, startWalkY + 12 / state.zoom);
 
         // Ceiling Void Cutout Indicator
+        if (asset.autoCutout !== false) {
+            ctx.save();
+            ctx.strokeStyle = '#f59e0b';
+            ctx.setLineDash([5 / state.zoom, 3 / state.zoom]);
+            ctx.lineWidth = 1.5 / state.zoom;
+            ctx.strokeRect(leftX - 3, topY - 3, totalW + 6, totalL + 6);
+            ctx.restore();
+        }
+
+    } else if (layout === 'u_lift') {
+        // 3-Sided Wrap-Around Staircase with Central Lift Shaft (doors open to +X lobby)
+        const hasCenterLift = (asset.hasCenterLift !== false);
+        const centerWFt = Math.max(1.0, Math.min(12.0, Number(asset.centerWidthFt !== undefined ? asset.centerWidthFt : 5.5) || 5.5));
+        const centerDFt = Math.max(3.0, Math.min(10.0, Number(asset.centerDepthFt !== undefined ? asset.centerDepthFt : 5.5) || 5.5));
+        const rearSteps = Math.max(2, Math.min(10, parseInt(asset.rearSteps !== undefined ? asset.rearSteps : 5, 10) || 5));
+        const remSteps = Math.max(2, numSteps - rearSteps - landingSteps * 2);
+        const f1Steps = Math.max(1, Math.ceil(remSteps / 2));
+        const f3Steps = Math.max(1, remSteps - f1Steps);
+
+        const centerW = centerWFt * ppf;
+        const centerD = centerDFt * ppf;
+        const sideRun = Math.max(centerW, Math.max(f1Steps, f3Steps) * treadFt * ppf);
+        const rearRun = Math.max(centerD, rearSteps * treadFt * ppf);
+        const totalW = fw + sideRun;
+        const totalL = fw * 2 + rearRun;
+
+        const leftX = -totalW / 2;
+        const topY = -totalL / 2;
+        const rightX = totalW / 2;
+        const bottomY = totalL / 2;
+
+        // 1. Outer U-Wrap Footprint Background (excluding open lobby recess if any)
+        ctx.fillStyle = isGhost ? 'rgba(251, 191, 36, 0.25)' : (isSelected ? 'rgba(217, 119, 6, 0.15)' : 'rgba(248, 250, 252, 0.95)');
+        ctx.strokeStyle = isSelected ? '#2563eb' : (isGhost ? '#d97706' : '#78350f');
+        ctx.lineWidth = (isSelected ? 2.5 : 1.8) / state.zoom;
+        ctx.beginPath();
+        ctx.rect(leftX, topY, totalW, totalL);
+        ctx.fill();
+        ctx.stroke();
+
+        // 2. Corner Landing 1 (Bottom-Left) & Corner Landing 2 (Top-Left)
+        ctx.fillStyle = isSelected ? 'rgba(251, 191, 36, 0.35)' : '#fef3c7';
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 1.2 / state.zoom;
+        // Landing 1 (Bottom-Left)
+        ctx.beginPath();
+        ctx.rect(leftX, bottomY - fw, fw, fw);
+        ctx.fill();
+        ctx.stroke();
+        // Landing 2 (Top-Left)
+        ctx.beginPath();
+        ctx.rect(leftX, topY, fw, fw);
+        ctx.fill();
+        ctx.stroke();
+
+        if (splitLanding) {
+            ctx.beginPath();
+            ctx.moveTo(leftX, bottomY - fw);
+            ctx.lineTo(leftX + fw, bottomY);
+            ctx.moveTo(leftX, topY + fw);
+            ctx.lineTo(leftX + fw, topY);
+            ctx.stroke();
+        }
+
+        // 3. Central Lift Shaft / Open Well (between Flight 1, Rear Flight 2, Flight 3)
+        const liftX = leftX + fw;
+        const liftY = topY + fw + (rearRun - centerD) / 2;
+        if (hasCenterLift) {
+            ctx.fillStyle = isGhost ? 'rgba(14, 165, 233, 0.18)' : 'rgba(224, 242, 254, 0.92)';
+            ctx.strokeStyle = '#0284c7';
+            ctx.lineWidth = 1.8 / state.zoom;
+            ctx.beginPath();
+            ctx.rect(liftX, liftY, centerW, centerD);
+            ctx.fill();
+            ctx.stroke();
+
+            const pad = Math.min(centerW, centerD) * 0.1;
+            ctx.strokeStyle = 'rgba(2, 132, 199, 0.45)';
+            ctx.lineWidth = 1 / state.zoom;
+            ctx.strokeRect(liftX + pad, liftY + pad, centerW - pad * 2, centerD - pad * 2);
+            ctx.beginPath();
+            ctx.moveTo(liftX + pad, liftY + pad);
+            ctx.lineTo(liftX + centerW - pad, liftY + centerD - pad);
+            ctx.moveTo(liftX + centerW - pad, liftY + pad);
+            ctx.lineTo(liftX + pad, liftY + centerD - pad);
+            ctx.stroke();
+
+            // Lift Sliding Door Bar on Right (+X lobby) side
+            ctx.fillStyle = '#0369a1';
+            ctx.fillRect(liftX + centerW - 3.5 / state.zoom, liftY + centerD * 0.16, 4 / state.zoom, centerD * 0.68);
+
+            ctx.fillStyle = '#0c4a6e';
+            ctx.font = `bold ${Math.max(8, 9.5 / state.zoom)}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('LIFT', liftX + centerW / 2, liftY + centerD / 2 - 5 / state.zoom);
+            ctx.font = `600 ${Math.max(7, 8 / state.zoom)}px Inter, sans-serif`;
+            ctx.fillText(`${centerWFt.toFixed(1)}'×${centerDFt.toFixed(1)}'`, liftX + centerW / 2, liftY + centerD / 2 + 6 / state.zoom);
+        } else {
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.rect(liftX, topY + fw, sideRun, rearRun);
+            ctx.fill();
+            ctx.strokeStyle = '#94a3b8';
+            ctx.stroke();
+            ctx.fillStyle = '#475569';
+            ctx.font = `bold ${Math.max(7, 8.5 / state.zoom)}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`OPEN WELL (${centerWFt.toFixed(1)}'×${centerDFt.toFixed(1)}')`, liftX + sideRun / 2, topY + fw + rearRun / 2);
+        }
+
+        // 4. Flight 1 Treads (Bottom: Right -> Left into Corner Landing 1)
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.2 / state.zoom;
+        const f1Tread = sideRun / f1Steps;
+        for (let i = 0; i < f1Steps; i++) {
+            const sx = rightX - i * f1Tread;
+            ctx.beginPath();
+            ctx.moveTo(sx, bottomY - fw);
+            ctx.lineTo(sx, bottomY);
+            ctx.stroke();
+        }
+
+        // 5. Rear Flight 2 Treads (Back/Left: Bottom-Left Landing -> Top-Left Landing, rearSteps = 4-5)
+        const rearTread = rearRun / rearSteps;
+        for (let i = 0; i < rearSteps; i++) {
+            const sy = bottomY - fw - i * rearTread;
+            ctx.beginPath();
+            ctx.moveTo(leftX, sy);
+            ctx.lineTo(leftX + fw, sy);
+            ctx.stroke();
+        }
+
+        // 6. Flight 3 Treads (Top: Left -> Right to upper floor)
+        const f3Tread = sideRun / f3Steps;
+        for (let i = 0; i < f3Steps; i++) {
+            const sx = leftX + fw + i * f3Tread;
+            ctx.beginPath();
+            ctx.moveTo(sx, topY);
+            ctx.lineTo(sx, topY + fw);
+            ctx.stroke();
+        }
+
+        // 7. Walking Direction Line & Arrow (UP Bottom-Right -> Left -> Up Rear -> Right to 11')
+        const f1MidY = bottomY - fw / 2;
+        const rearMidX = leftX + fw / 2;
+        const f3MidY = topY + fw / 2;
+        const startX = rightX - 4 / state.zoom;
+        const endX = rightX - 4 / state.zoom;
+
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 2 / state.zoom;
+        ctx.setLineDash([4 / state.zoom, 3 / state.zoom]);
+        ctx.beginPath();
+        ctx.moveTo(startX, f1MidY);
+        ctx.lineTo(rearMidX, f1MidY);
+        ctx.lineTo(rearMidX, f3MidY);
+        ctx.lineTo(endX, f3MidY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#2563eb';
+        ctx.beginPath();
+        ctx.arc(startX, f1MidY, 3.5 / state.zoom, 0, Math.PI * 2);
+        ctx.fill();
+
+        const arrowSize = 6 / state.zoom;
+        ctx.beginPath();
+        ctx.moveTo(endX, f3MidY);
+        ctx.lineTo(endX - arrowSize, f3MidY - arrowSize * 0.7);
+        ctx.lineTo(endX - arrowSize, f3MidY + arrowSize * 0.7);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#1e3a8a';
+        ctx.font = `bold ${Math.max(8, 9.5 / state.zoom)}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('UP', rightX + 12 / state.zoom, f1MidY);
+        ctx.fillText('11\'', rightX + 12 / state.zoom, f3MidY);
+        ctx.fillStyle = '#92400e';
+        ctx.font = `bold ${Math.max(7, 8 / state.zoom)}px Inter, sans-serif`;
+        ctx.fillText(`${rearSteps}R`, rearMidX, topY + fw + rearRun / 2);
+
         if (asset.autoCutout !== false) {
             ctx.save();
             ctx.strokeStyle = '#f59e0b';
@@ -4567,7 +4905,7 @@ function render2DInternal() {
                 }
 
                 // Active Drawing Line & Snap Helpers
-                if (state.step === 3 || state.step === 4 || state.step === 5) {
+                if (state.step >= 2 && state.step <= 5) {
                     if (!isDrawing && (state.drawMode === 'door' || state.drawMode === 'window') && state.hoverSnap && state.hoverSnap.wall) {
                         const snap = state.hoverSnap;
                         const wall = snap.wall;
@@ -4593,13 +4931,7 @@ function render2DInternal() {
                             if (state.drawMode === 'door') {
                                 const dSub = document.getElementById('door-sub-type')?.value || 'room';
                                 const customW = parseFloat(document.getElementById('door-custom-width')?.value);
-                                if (dSub === 'entrance') openFt = Number.isFinite(customW) ? Math.max(4, Math.min(5, customW)) : 4.0;
-                                else if (dSub === 'channel') openFt = Number.isFinite(customW) ? Math.max(3, Math.min(15, customW)) : 6.0;
-                                else if (dSub === 'double_panel') openFt = Number.isFinite(customW) ? Math.max(4, Math.min(7, customW)) : 5.0;
-                                else if (dSub === 'glass_sliding') openFt = Number.isFinite(customW) ? Math.max(5, Math.min(12, customW)) : 6.0;
-                                else if (dSub === 'french_glass') openFt = Number.isFinite(customW) ? Math.max(3, Math.min(6, customW)) : 4.0;
-                                else if (dSub === 'louvered') openFt = Number.isFinite(customW) ? Math.max(2.25, Math.min(3.5, customW)) : 2.5;
-                                else openFt = Number.isFinite(customW) ? Math.max(2.5, Math.min(4, customW)) : 3.0;
+                                openFt = getDoorOpeningWidthFt(dSub, customW);
                             } else {
                                 const wSub = document.getElementById('window-sub-type')?.value || 'casement';
                                 const customWinW = parseFloat(document.getElementById('window-custom-width')?.value);
@@ -5119,6 +5451,12 @@ function render2DInternal() {
                     }
                     updateOverlayPos(item.x, item.y - 20 / (state.zoom || 1));
                 }
+
+                // Draw Unity-style 2D X/Y directional move arrows at the selected object's center
+                if (typeof get2DGizmoCenter === 'function' && typeof draw2DGizmoArrows === 'function') {
+                    const gc = get2DGizmoCenter(item);
+                    if (gc) draw2DGizmoArrows(gc.x, gc.y);
+                }
                 ctx.restore();
             } else {
                 const overlay = document.getElementById('edit-overlay');
@@ -5259,6 +5597,9 @@ function updatePhotoshopToolOptions(mode) {
                     <option value="glass_sliding" ${subVal === 'glass_sliding' ? 'selected' : ''}>Sliding Glass Patio</option>
                     <option value="french_glass" ${subVal === 'french_glass' ? 'selected' : ''}>French Glass &amp; Wood</option>
                     <option value="louvered" ${subVal === 'louvered' ? 'selected' : ''}>Washroom Louvered</option>
+                    <option value="steel_gate_royal_gold" ${subVal === 'steel_gate_royal_gold' ? 'selected' : ''}>Steel Gate — Royal Black &amp; Gold</option>
+                    <option value="steel_gate_wood_cnc" ${subVal === 'steel_gate_wood_cnc' ? 'selected' : ''}>Steel Gate — Walnut &amp; Brass CNC</option>
+                    <option value="steel_gate_slatted" ${subVal === 'steel_gate_slatted' ? 'selected' : ''}>Steel Gate — Modern Matte Slatted</option>
                     <option value="channel" ${subVal === 'channel' ? 'selected' : ''}>Collapsible Channel Gate</option>
                 </select>
             </div>
@@ -5422,9 +5763,63 @@ function updatePhotoshopInspector() {
                     <input type="number" value="${elevFt}" step="0.5" min="0" max="15" onchange="changeSelectedWallElevation(this.value)" class="${inpCls}">
                 </div>
             </div>
+            <div class="p-2 rounded-lg bg-slate-800/80 border border-slate-700 space-y-1.5">
+                <div class="${lblCls} text-cyan-300"><i class="fa-solid fa-shapes mr-1"></i> Angled / Slanted Top Edge</div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="${lblCls}">Start H (ft)</label>
+                        <input type="number" value="${sel.heightStartFt || hFt}" step="0.5" min="1" max="30" onchange="changeSelectedWallEndHeights(this.value, null)" class="${inpCls}">
+                    </div>
+                    <div>
+                        <label class="${lblCls}">End H (ft)</label>
+                        <input type="number" value="${sel.heightEndFt || hFt}" step="0.5" min="1" max="30" onchange="changeSelectedWallEndHeights(null, this.value)" class="${inpCls}">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-1">
+                    <button type="button" onclick="applySelectedWallSlant('up')" class="py-1 rounded bg-slate-700 hover:bg-cyan-600 text-[10px] font-bold text-white cursor-pointer">Slant ↗</button>
+                    <button type="button" onclick="applySelectedWallSlant('down')" class="py-1 rounded bg-slate-700 hover:bg-cyan-600 text-[10px] font-bold text-white cursor-pointer">Slant ↘</button>
+                    <button type="button" onclick="applySelectedWallSlant('flat')" class="py-1 rounded bg-slate-700 hover:bg-slate-600 text-[10px] font-bold text-slate-300 cursor-pointer">Flat</button>
+                </div>
+            </div>
             <button type="button" onclick="toggleSelectedWallLock()" class="w-full py-2 rounded-lg ${sel.locked ? 'bg-purple-600 text-white' : 'bg-slate-800 hover:bg-slate-700 text-purple-300 border border-purple-500/40'} font-bold transition cursor-pointer">
                 <i class="fa-solid ${sel.locked ? 'fa-lock' : 'fa-lock-open'} mr-1.5"></i> ${sel.locked ? 'Unlock Wall Length' : 'Lock Wall Length'}
             </button>
+        `;
+    } else if (t === 'elevation_element') {
+        if (titleEl) titleEl.textContent = sel.name || '3D Elevation Model';
+        if (subEl) subEl.textContent = `3D Studio · ${(sel.type || 'element').toUpperCase()}`;
+        if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-compass-drafting"></i>';
+        const p = sel.params || {};
+        const pos = sel.position || { x: 0, y: 0, z: 0 };
+        const rot = sel.rotation || { x: 0, y: 0, z: 0 };
+        const mat = (sel.materials && sel.materials.primary) || {};
+        const sid = String(sel.id).replace(/'/g, '');
+        bodyEl.innerHTML = `
+            <div class="grid grid-cols-3 gap-1.5">
+                <div><label class="${lblCls}">Pos X</label><input type="number" step="0.5" value="${pos.x || 0}" onchange="update3DElevationElementProp('${sid}','pos.x',this.value)" class="${inpCls}"></div>
+                <div><label class="${lblCls}">Pos Y (Up)</label><input type="number" step="0.5" value="${pos.y || 0}" onchange="update3DElevationElementProp('${sid}','pos.y',this.value)" class="${inpCls}"></div>
+                <div><label class="${lblCls}">Pos Z</label><input type="number" step="0.5" value="${pos.z || 0}" onchange="update3DElevationElementProp('${sid}','pos.z',this.value)" class="${inpCls}"></div>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+                <div><label class="${lblCls}">Rot Y°</label><input type="number" step="15" value="${rot.y || 0}" onchange="update3DElevationElementProp('${sid}','rot.y',this.value)" class="${inpCls}"></div>
+                <div><label class="${lblCls}">Width</label><input type="number" step="0.5" min="0.5" value="${p.width || 8}" onchange="update3DElevationElementProp('${sid}','width',parseFloat(this.value))" class="${inpCls}"></div>
+                <div><label class="${lblCls}">Height</label><input type="number" step="0.5" min="0.3" value="${p.height || 11}" onchange="update3DElevationElementProp('${sid}','height',parseFloat(this.value))" class="${inpCls}"></div>
+            </div>
+            ${['cube', 'slab', 'roof', 'panel'].includes(sel.type) ? `
+            <div class="grid grid-cols-2 gap-1.5 p-2 rounded-lg bg-slate-800/80 border border-slate-700">
+                <div><label class="${lblCls}">Front Edge</label><input type="number" step="0.5" value="${p.edgeFront || 0}" onchange="update3DElevationElementProp('${sid}','edgeFront',parseFloat(this.value))" class="${inpCls}"></div>
+                <div><label class="${lblCls}">Back Edge</label><input type="number" step="0.5" value="${p.edgeBack || 0}" onchange="update3DElevationElementProp('${sid}','edgeBack',parseFloat(this.value))" class="${inpCls}"></div>
+                <div><label class="${lblCls}">Left Edge</label><input type="number" step="0.5" value="${p.edgeLeft || 0}" onchange="update3DElevationElementProp('${sid}','edgeLeft',parseFloat(this.value))" class="${inpCls}"></div>
+                <div><label class="${lblCls}">Right Edge</label><input type="number" step="0.5" value="${p.edgeRight || 0}" onchange="update3DElevationElementProp('${sid}','edgeRight',parseFloat(this.value))" class="${inpCls}"></div>
+            </div>` : ''}
+            <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-800 border border-slate-700">
+                <span class="font-bold text-slate-300">Primary Color</span>
+                <input type="color" value="${mat.color || '#f4f1eb'}" onchange="update3DElevationElementProp('${sid}','mat.color',this.value)" class="w-8 h-6 rounded border border-slate-600 cursor-pointer">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="if(typeof switchView==='function') switchView('elevation_studio'); if(window.ElevationStudio) ElevationStudio.selectElement('${sid}');" class="py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition cursor-pointer">Edit in 3D Studio</button>
+                <button type="button" onclick="delete3DElevationElement('${sid}')" class="py-2 rounded-lg bg-red-600/80 hover:bg-red-600 text-white font-bold transition cursor-pointer">Delete</button>
+            </div>
         `;
     } else if (sel.name && !sel.type && sel.x !== undefined) {
         if (titleEl) titleEl.textContent = `Room: ${sel.name}`;
@@ -5454,6 +5849,7 @@ function updatePhotoshopInspector() {
         if (iconEl) iconEl.innerHTML = '<i class="fa-solid fa-stairs"></i>';
         const voidOn = sel.autoCutout !== false;
         const splitOn = !!sel.splitLanding;
+        const centerLiftOn = sel.hasCenterLift !== false;
         bodyEl.innerHTML = `
             <div class="grid grid-cols-2 gap-2">
                 <div>
@@ -5474,6 +5870,27 @@ function updatePhotoshopInspector() {
                     <input type="number" value="${sel.lArmSteps || Math.max(1, Math.floor(((sel.numSteps || 20) - (splitOn ? 2 : 1)) / 2))}" min="1" max="24" step="1" onchange="if(typeof changeStairLArmSteps==='function') changeStairLArmSteps(this.value);" class="${inpCls}">
                 </div>` : ''}
             </div>
+            ${lay === 'u_lift' ? `
+            <div class="p-2 rounded-lg bg-sky-950/60 border border-sky-500/40 space-y-2">
+                <label class="flex items-center justify-between cursor-pointer">
+                    <span class="font-bold text-sky-200"><i class="fa-solid fa-elevator mr-1"></i> Install Center Lift</span>
+                    <input type="checkbox" ${centerLiftOn ? 'checked' : ''} onchange="if(typeof toggleStairCenterLift==='function') toggleStairCenterLift(this.checked);" class="h-4 w-4 accent-sky-500">
+                </label>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <div>
+                        <label class="${lblCls} text-sky-300">Center W (ft)</label>
+                        <input type="number" value="${sel.centerWidthFt !== undefined ? sel.centerWidthFt : 5.5}" min="1.0" max="12.0" step="0.25" onchange="if(typeof changeStairCenterWidth==='function') changeStairCenterWidth(this.value);" class="${inpCls}">
+                    </div>
+                    <div>
+                        <label class="${lblCls} text-sky-300">Lift D (ft)</label>
+                        <input type="number" value="${sel.centerDepthFt !== undefined ? sel.centerDepthFt : 5.5}" min="3.0" max="10.0" step="0.25" onchange="if(typeof changeStairCenterDepth==='function') changeStairCenterDepth(this.value);" class="${inpCls}">
+                    </div>
+                    <div>
+                        <label class="${lblCls} text-sky-300">Rear Steps</label>
+                        <input type="number" value="${sel.rearSteps !== undefined ? sel.rearSteps : 5}" min="2" max="10" step="1" onchange="if(typeof changeStairRearSteps==='function') changeStairRearSteps(this.value);" class="${inpCls}">
+                    </div>
+                </div>
+            </div>` : ''}
             <label class="flex items-center justify-between p-2 rounded-lg bg-slate-800 border border-slate-700 cursor-pointer">
                 <span class="font-bold text-slate-200">Split Central Step (2 Halves)</span>
                 <input type="checkbox" ${splitOn ? 'checked' : ''} onchange="if(typeof toggleStairSplitLanding==='function') toggleStairSplitLanding(this.checked);" class="h-4 w-4 accent-amber-500">
@@ -5489,20 +5906,20 @@ function updatePhotoshopInspector() {
             <div class="pt-2 border-t border-slate-700/80 space-y-2">
                 <div class="${lblCls} text-amber-300"><i class="fa-solid fa-swatchbook mr-1"></i> Part Materials (Wood / Marble / Stone)</div>
                 ${(() => {
-                    const sm = sel.stairMaterials || {};
-                    const cat = (typeof MATERIAL_CATALOG !== 'undefined') ? MATERIAL_CATALOG : {};
-                    const matOpts = Object.keys(cat).map(id => ({ id, name: cat[id].name || id }));
-                    const parts = [
-                        { key: 'tread', label: 'Treads', defCol: '#a16207' },
-                        { key: 'riser', label: 'Base / Risers', defCol: '#334155' },
-                        { key: 'landing', label: 'Landing', defCol: '#b45309' },
-                        { key: 'rail', label: 'Railing', defCol: '#1e293b' }
-                    ];
-                    return parts.map(p => {
-                        const cfg = sm[p.key] || {};
-                        const curMat = cfg.materialId || '';
-                        const curCol = cfg.color || (curMat && cat[curMat] ? cat[curMat].colorHex : p.defCol) || p.defCol;
-                        return `
+                const sm = sel.stairMaterials || {};
+                const cat = (typeof MATERIAL_CATALOG !== 'undefined') ? MATERIAL_CATALOG : {};
+                const matOpts = Object.keys(cat).map(id => ({ id, name: cat[id].name || id }));
+                const parts = [
+                    { key: 'tread', label: 'Treads', defCol: '#a16207' },
+                    { key: 'riser', label: 'Base / Risers', defCol: '#334155' },
+                    { key: 'landing', label: 'Landing', defCol: '#b45309' },
+                    { key: 'rail', label: 'Railing', defCol: '#1e293b' }
+                ];
+                return parts.map(p => {
+                    const cfg = sm[p.key] || {};
+                    const curMat = cfg.materialId || '';
+                    const curCol = cfg.color || (curMat && cat[curMat] ? cat[curMat].colorHex : p.defCol) || p.defCol;
+                    return `
                         <div class="flex items-center gap-1.5">
                             <span class="w-20 text-[10px] font-semibold text-slate-300 shrink-0">${p.label}</span>
                             <select onchange="setStairPartMaterial('${p.key}', this.value, null)" class="flex-1 min-w-0 bg-slate-800 border border-slate-600 rounded px-1.5 py-1 text-[10px] font-semibold text-white outline-none">
@@ -5511,8 +5928,8 @@ function updatePhotoshopInspector() {
                             </select>
                             <input type="color" value="${curCol}" onchange="setStairPartMaterial('${p.key}', '', this.value)" title="Pick ${p.label} color" class="w-6 h-6 rounded border border-slate-600 bg-transparent cursor-pointer shrink-0">
                         </div>`;
-                    }).join('');
-                })()}
+                }).join('');
+            })()}
             </div>
         `;
     } else if (t === 'asset_lift') {
@@ -5705,7 +6122,7 @@ function updateOverlayPos(cx, cy) {
     const screenX = cx * zoom + ox + px;
     const screenY = cy * zoom + oy + py;
     overlay.style.left = (screenX - 40) + 'px';
-    overlay.style.top = (screenY - 45) + 'px';
+    overlay.style.top = Math.max(8, screenY - 72) + 'px';
 
     const flipBtn = document.getElementById('btn-flip-swing');
     const flipDiv = document.getElementById('flip-divider');
@@ -5867,6 +6284,9 @@ function onDoorSubTypeChange(subType) {
         glass_sliding: { min: '5', max: '12', step: '0.5', val: '6' },
         french_glass: { min: '3', max: '6', step: '0.5', val: '4' },
         louvered: { min: '2.25', max: '3.5', step: '0.25', val: '2.5' },
+        steel_gate_royal_gold: { min: '4', max: '16', step: '0.5', val: '10' },
+        steel_gate_wood_cnc: { min: '4', max: '16', step: '0.5', val: '10' },
+        steel_gate_slatted: { min: '4', max: '16', step: '0.5', val: '10' },
         channel: { min: '3', max: '15', step: '0.5', val: '6' }
     };
     const r = ranges[subType] || ranges.room;
@@ -6169,8 +6589,88 @@ function getClickedObject(px, py) {
     return bestObj;
 }
 
+function get2DGizmoCenter(item) {
+    if (!item) return null;
+    if (item.x1 !== undefined && item.x2 !== undefined) {
+        return { x: (item.x1 + item.x2) / 2, y: (item.y1 + item.y2) / 2 };
+    }
+    if (item.x !== undefined && item.y !== undefined) {
+        return { x: item.x, y: item.y };
+    }
+    return null;
+}
+
+function draw2DGizmoArrows(cx, cy) {
+    const z = (state.zoom && isFinite(state.zoom) && state.zoom > 0) ? state.zoom : 1;
+    const len = 34 / z;
+    const head = 8 / z;
+    const hw = 4.5 / z;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // X-Axis Arrow (Right, Red)
+    ctx.strokeStyle = '#ef4444';
+    ctx.fillStyle = '#ef4444';
+    ctx.lineWidth = 2.4 / z;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + len, cy);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + len + head, cy);
+    ctx.lineTo(cx + len - head * 0.2, cy - hw);
+    ctx.lineTo(cx + len - head * 0.2, cy + hw);
+    ctx.closePath();
+    ctx.fill();
+
+    // Y-Axis Arrow (Up, Green)
+    ctx.strokeStyle = '#16a34a';
+    ctx.fillStyle = '#16a34a';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx, cy - len);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - len - head);
+    ctx.lineTo(cx - hw, cy - len + head * 0.2);
+    ctx.lineTo(cx + hw, cy - len + head * 0.2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Center pivot ring
+    ctx.fillStyle = '#fbbf24';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6 / z;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.5 / z, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+}
+
+function get2DGizmoAxisHit(px, py, item) {
+    const c = get2DGizmoCenter(item);
+    if (!c) return null;
+    const z = (state.zoom && isFinite(state.zoom) && state.zoom > 0) ? state.zoom : 1;
+    const len = 42 / z;
+    const tol = 10 / z;
+    // Check X-axis segment [c.x, c.x + len]
+    if (Math.abs(py - c.y) <= tol && px >= c.x + 6 / z && px <= c.x + len) {
+        return 'move_x';
+    }
+    // Check Y-axis segment [c.y - len, c.y]
+    if (Math.abs(px - c.x) <= tol && py >= c.y - len && py <= c.y - 6 / z) {
+        return 'move_y';
+    }
+    return null;
+}
+
 function getHandleClicked(px, py, item) {
     if (!item) return null;
+    const axisHit = get2DGizmoAxisHit(px, py, item);
+    if (axisHit) return axisHit;
     if (item.x1 !== undefined && item.type !== 'door' && item.type !== 'window' && item.type !== 'asset_stair' && item.type !== 'asset_pillar' && !(item.type && item.type.startsWith('mep_'))) {
         const zoom = (state.zoom && isFinite(state.zoom) && state.zoom > 0) ? state.zoom : 1;
         const r = 12 / zoom;
@@ -6666,7 +7166,7 @@ function setupBlueprintEvents() {
             return;
         }
 
-        if (state.step < 3 || state.step > 5) return;
+        if (state.step < 2 || state.step > 5) return;
         if (e.button === 2 || e.button === 1) {
             state.isPanning = true;
             state.panStartX = e.clientX - state.panX;
@@ -6724,19 +7224,19 @@ function setupBlueprintEvents() {
             if (e.shiftKey) {
                 const clicked = getClickedObject(rawX, rawY);
                 // Check if user clicked on a 2D Camera marker to select & drag it
-            const curFlIdxCam = state.currentFloorIndex || 0;
-            const hitCam = (state.cameras || []).find(c => (c.floorIndex || 0) === curFlIdxCam && Math.hypot(rawX - c.x, rawY - c.y) <= (12 / state.zoom));
-            if (hitCam) {
-                state.activeCameraId = hitCam.id;
-                state._draggingCamera = hitCam;
-                state._camDragLastX = rawX;
-                state._camDragLastY = rawY;
-                if (typeof refreshCameraStudioUI === 'function') refreshCameraStudioUI();
-                draw2D();
-                return;
-            }
+                const curFlIdxCam = state.currentFloorIndex || 0;
+                const hitCam = (state.cameras || []).find(c => (c.floorIndex || 0) === curFlIdxCam && Math.hypot(rawX - c.x, rawY - c.y) <= (12 / state.zoom));
+                if (hitCam) {
+                    state.activeCameraId = hitCam.id;
+                    state._draggingCamera = hitCam;
+                    state._camDragLastX = rawX;
+                    state._camDragLastY = rawY;
+                    if (typeof refreshCameraStudioUI === 'function') refreshCameraStudioUI();
+                    draw2D();
+                    return;
+                }
 
-            if (clicked) {
+                if (clicked) {
                     if (!state.selectedObjects) state.selectedObjects = [];
                     const existingIdx = state.selectedObjects.findIndex(s => s.item === clicked.item);
                     if (existingIdx > -1) {
@@ -6772,6 +7272,28 @@ function setupBlueprintEvents() {
                         } else if (handle === 'move') {
                             state.dragConnectedWallsStart = findConnectedWalls(item.x1, item.y1, item);
                             state.dragConnectedWallsEnd = findConnectedWalls(item.x2, item.y2, item);
+                        }
+                    }
+                    saveHistory();
+                    return;
+                }
+            }
+
+            // Check 2D Axis Gizmo Arrow drag on currently selected object first
+            if (state.selectedObj && state.selectedObj.item) {
+                const axisHit = get2DGizmoAxisHit(rawX, rawY, state.selectedObj.item);
+                if (axisHit) {
+                    state.dragState = axisHit;
+                    state.dragStartX = rawX;
+                    state.dragStartY = rawY;
+                    state.origItem = JSON.parse(JSON.stringify(state.selectedObj.item));
+                    state.origList = state.selectedObj.list;
+                    if (state.selectedObj.item.x1 !== undefined) {
+                        if (state.selectedObj.item.type === 'door' || state.selectedObj.item.type === 'window') {
+                            initOpeningDragState(state.selectedObj.item, state.selectedObj.list);
+                        } else {
+                            state.dragConnectedWallsStart = findConnectedWalls(state.selectedObj.item.x1, state.selectedObj.item.y1, state.selectedObj.item);
+                            state.dragConnectedWallsEnd = findConnectedWalls(state.selectedObj.item.x2, state.selectedObj.item.y2, state.selectedObj.item);
                         }
                     }
                     saveHistory();
@@ -7057,7 +7579,7 @@ function setupBlueprintEvents() {
             return;
         }
 
-        if (state.step < 3 || state.step > 5) return;
+        if (state.step < 2 || state.step > 5) return;
         if (state.isPanning) {
             state.panX = e.clientX - state.panStartX;
             state.panY = e.clientY - state.panStartY;
@@ -7194,9 +7716,9 @@ function setupBlueprintEvents() {
                             else if (c.which === 'end') { c.wall.x2 = endX; c.wall.y2 = endY; }
                         });
                     }
-                } else if (state.dragState === 'move') {
-                    let dx = rawX - state.dragStartX;
-                    let dy = rawY - state.dragStartY;
+                } else if (state.dragState === 'move' || state.dragState === 'move_x' || state.dragState === 'move_y') {
+                    let dx = state.dragState === 'move_y' ? 0 : (rawX - state.dragStartX);
+                    let dy = state.dragState === 'move_x' ? 0 : (rawY - state.dragStartY);
 
                     if (item.type === 'asset_pillar') {
                         const ox = state.origItem.x !== undefined ? state.origItem.x : 0;
@@ -7283,6 +7805,7 @@ function setupBlueprintEvents() {
         if (!isDrawing) {
             currentX = rawX;
             currentY = rawY;
+            const hadSnap = !!(state.continuousSnap || state.hoverSnap);
             if (!e.shiftKey && state.continuousSnap) state.continuousSnap = null;
             if (state.drawMode === 'door' || state.drawMode === 'window') state.hoverSnap = getClosestWall(rawX, rawY, 20);
             else state.hoverSnap = null;
@@ -7290,7 +7813,8 @@ function setupBlueprintEvents() {
             if (e.shiftKey && state.continuousSnap && !state.continuousSnap.active) {
                 state.continuousSnap.hover = Math.hypot(rawX - state.continuousSnap.x, rawY - state.continuousSnap.y) < 20 / state.zoom;
             }
-            draw2D();
+            const needsHoverDraw = hadSnap || !!(state.hoverSnap || state.continuousSnap) || (state.drawMode !== 'edit' && state.drawMode !== 'measure');
+            if (needsHoverDraw) draw2D();
             return;
         }
 
@@ -7509,7 +8033,7 @@ function setupBlueprintEvents() {
             return;
         }
 
-        if (!isDrawing || (state.step < 3 || state.step > 5)) return;
+        if (!isDrawing || state.step < 2 || state.step > 5) return;
         isDrawing = false;
         const dist = Math.hypot(currentX - startX, currentY - startY);
 
@@ -7599,13 +8123,7 @@ function setupBlueprintEvents() {
                         let openFt = 3.0;
                         if (state.drawMode === 'door') {
                             const customW = parseFloat(document.getElementById('door-custom-width')?.value);
-                            if (doorSubType === 'entrance') openFt = Number.isFinite(customW) ? Math.max(4, Math.min(5, customW)) : 4.0;
-                            else if (doorSubType === 'channel') openFt = Number.isFinite(customW) ? Math.max(3, Math.min(15, customW)) : 6.0;
-                            else if (doorSubType === 'double_panel') openFt = Number.isFinite(customW) ? Math.max(4, Math.min(7, customW)) : 5.0;
-                            else if (doorSubType === 'glass_sliding') openFt = Number.isFinite(customW) ? Math.max(5, Math.min(12, customW)) : 6.0;
-                            else if (doorSubType === 'french_glass') openFt = Number.isFinite(customW) ? Math.max(3, Math.min(6, customW)) : 4.0;
-                            else if (doorSubType === 'louvered') openFt = Number.isFinite(customW) ? Math.max(2.25, Math.min(3.5, customW)) : 2.5;
-                            else openFt = Number.isFinite(customW) ? Math.max(2.5, Math.min(4, customW)) : 3.0;
+                            openFt = getDoorOpeningWidthFt(doorSubType, customW);
                         } else {
                             const customWinW = parseFloat(document.getElementById('window-custom-width')?.value);
                             openFt = Number.isFinite(customWinW) ? Math.max(1.5, Math.min(12, customWinW)) : (doorSubType === 'washroom' ? 2.0 : 4.0);
@@ -7655,19 +8173,19 @@ function setupBlueprintEvents() {
                 // Clicking without dragging in measure mode selects clicked object without blocking
                 const clicked = getClickedObject(rawX, rawY);
                 // Check if user clicked on a 2D Camera marker to select & drag it
-            const curFlIdxCam = state.currentFloorIndex || 0;
-            const hitCam = (state.cameras || []).find(c => (c.floorIndex || 0) === curFlIdxCam && Math.hypot(rawX - c.x, rawY - c.y) <= (12 / state.zoom));
-            if (hitCam) {
-                state.activeCameraId = hitCam.id;
-                state._draggingCamera = hitCam;
-                state._camDragLastX = rawX;
-                state._camDragLastY = rawY;
-                if (typeof refreshCameraStudioUI === 'function') refreshCameraStudioUI();
-                draw2D();
-                return;
-            }
+                const curFlIdxCam = state.currentFloorIndex || 0;
+                const hitCam = (state.cameras || []).find(c => (c.floorIndex || 0) === curFlIdxCam && Math.hypot(rawX - c.x, rawY - c.y) <= (12 / state.zoom));
+                if (hitCam) {
+                    state.activeCameraId = hitCam.id;
+                    state._draggingCamera = hitCam;
+                    state._camDragLastX = rawX;
+                    state._camDragLastY = rawY;
+                    if (typeof refreshCameraStudioUI === 'function') refreshCameraStudioUI();
+                    draw2D();
+                    return;
+                }
 
-            if (clicked) {
+                if (clicked) {
                     state.selectedObj = clicked;
                     state.selectedObjects = [clicked];
                 }

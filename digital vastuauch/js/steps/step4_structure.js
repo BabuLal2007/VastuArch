@@ -11,30 +11,47 @@ function selectStairLayout(layout) {
     if (!state.stairSettings) state.stairSettings = {};
     state.stairSettings.layout = layout;
 
-    const layouts = ['u_shape', 'l_shape', 'dog_legged', 'spiral', 'straight'];
+    const layouts = ['u_shape', 'u_lift', 'l_shape', 'dog_legged', 'spiral', 'straight'];
     layouts.forEach(l => {
         const b = document.getElementById(`stair-layout-${l}`);
         if (b) {
             if (l === layout) {
-                b.className = "stair-layout-btn py-2 px-1 text-center rounded-lg border-2 border-amber-500 bg-white text-amber-900 shadow-xs text-xs font-bold transition flex flex-col items-center gap-1 cursor-pointer";
+                b.className = "stair-layout-btn py-1.5 px-0.5 text-center rounded-lg border-2 border-amber-500 bg-white text-amber-900 shadow-xs text-[11px] font-bold transition flex flex-col items-center gap-1 cursor-pointer";
                 const icon = b.querySelector('i');
                 if (icon) icon.className = icon.className.replace('text-gray-500', 'text-amber-600');
             } else {
-                b.className = "stair-layout-btn py-2 px-1 text-center rounded-lg border border-gray-200 bg-white/70 text-gray-600 hover:bg-white shadow-xs text-xs font-medium transition flex flex-col items-center gap-1 cursor-pointer";
+                b.className = "stair-layout-btn py-1.5 px-0.5 text-center rounded-lg border border-gray-200 bg-white/70 text-gray-600 hover:bg-white shadow-xs text-[11px] font-medium transition flex flex-col items-center gap-1 cursor-pointer";
                 const icon = b.querySelector('i');
                 if (icon) icon.className = icon.className.replace('text-amber-600', 'text-gray-500');
             }
         }
     });
 
+    const centerLiftPanel = document.getElementById('stair-center-lift-panel');
+    if (centerLiftPanel) {
+        centerLiftPanel.classList.toggle('hidden', layout !== 'u_lift');
+    }
+
     if (state.selectedObj && state.selectedObj.item && state.selectedObj.item.type === 'asset_stair') {
         if (typeof saveHistory === 'function') saveHistory();
         const stair = state.selectedObj.item;
         stair.layout = layout;
-        const ppf = state.pixelsPerFoot || 15;
+        if (layout === 'u_lift') {
+            if (stair.centerWidthFt === undefined) stair.centerWidthFt = state.stairSettings.centerWidthFt || 5.5;
+            if (stair.centerDepthFt === undefined) stair.centerDepthFt = state.stairSettings.centerDepthFt || 5.5;
+            if (stair.rearSteps === undefined) stair.rearSteps = state.stairSettings.rearSteps || 5;
+            if (stair.hasCenterLift === undefined) stair.hasCenterLift = state.stairSettings.hasCenterLift !== false;
+        }
         const temp = createStaircaseAsset(stair.x, stair.y, layout, {
             numSteps: stair.numSteps,
             flightWidthFt: stair.flightWidthFt,
+            treadIn: stair.treadIn,
+            splitLanding: stair.splitLanding,
+            lArmSteps: stair.lArmSteps,
+            centerWidthFt: stair.centerWidthFt,
+            centerDepthFt: stair.centerDepthFt,
+            rearSteps: stair.rearSteps,
+            hasCenterLift: stair.hasCenterLift,
             autoCutout: stair.autoCutout,
             rotation: stair.rotation,
             flip: stair.flip
@@ -60,12 +77,20 @@ function rebuildSelectedStairFromSettings() {
     if (sSet.treadIn !== undefined) stair.treadIn = sSet.treadIn;
     if (sSet.splitLanding !== undefined) stair.splitLanding = sSet.splitLanding;
     if (sSet.lArmSteps !== undefined) stair.lArmSteps = sSet.lArmSteps;
+    if (sSet.centerWidthFt !== undefined) stair.centerWidthFt = sSet.centerWidthFt;
+    if (sSet.centerDepthFt !== undefined) stair.centerDepthFt = sSet.centerDepthFt;
+    if (sSet.rearSteps !== undefined) stair.rearSteps = sSet.rearSteps;
+    if (sSet.hasCenterLift !== undefined) stair.hasCenterLift = sSet.hasCenterLift;
     const temp = createStaircaseAsset(stair.x, stair.y, stair.layout || 'u_shape', {
         numSteps: stair.numSteps,
         flightWidthFt: stair.flightWidthFt,
         treadIn: stair.treadIn,
         splitLanding: stair.splitLanding,
         lArmSteps: stair.lArmSteps,
+        centerWidthFt: stair.centerWidthFt,
+        centerDepthFt: stair.centerDepthFt,
+        rearSteps: stair.rearSteps,
+        hasCenterLift: stair.hasCenterLift,
         autoCutout: stair.autoCutout,
         rotation: stair.rotation,
         flip: stair.flip
@@ -152,6 +177,46 @@ function changeStairLArmSteps(val) {
 window.changeStairTreadDepth = changeStairTreadDepth;
 window.toggleStairSplitLanding = toggleStairSplitLanding;
 window.changeStairLArmSteps = changeStairLArmSteps;
+
+function changeStairCenterWidth(val) {
+    const w = Math.max(1.0, Math.min(12.0, parseFloat(val) || 5.5));
+    if (!state.stairSettings) state.stairSettings = {};
+    state.stairSettings.centerWidthFt = w;
+    const inp = document.getElementById('stair-center-width');
+    if (inp) inp.value = w;
+    rebuildSelectedStairFromSettings();
+}
+
+function changeStairCenterDepth(val) {
+    const d = Math.max(3.0, Math.min(10.0, parseFloat(val) || 5.5));
+    if (!state.stairSettings) state.stairSettings = {};
+    state.stairSettings.centerDepthFt = d;
+    const inp = document.getElementById('stair-center-depth');
+    if (inp) inp.value = d;
+    rebuildSelectedStairFromSettings();
+}
+
+function toggleStairCenterLift(enabled) {
+    if (!state.stairSettings) state.stairSettings = {};
+    state.stairSettings.hasCenterLift = (enabled === undefined) ? (state.stairSettings.hasCenterLift === false) : !!enabled;
+    const chk = document.getElementById('stair-center-lift-toggle');
+    if (chk) chk.checked = state.stairSettings.hasCenterLift;
+    rebuildSelectedStairFromSettings();
+}
+
+function changeStairRearSteps(val) {
+    const r = Math.max(2, Math.min(10, parseInt(val, 10) || 5));
+    if (!state.stairSettings) state.stairSettings = {};
+    state.stairSettings.rearSteps = r;
+    const inp = document.getElementById('stair-rear-steps');
+    if (inp) inp.value = r;
+    rebuildSelectedStairFromSettings();
+}
+
+window.changeStairCenterWidth = changeStairCenterWidth;
+window.changeStairCenterDepth = changeStairCenterDepth;
+window.changeStairRearSteps = changeStairRearSteps;
+window.toggleStairCenterLift = toggleStairCenterLift;
 
 function toggleStairAutoCutout(enabled) {
     if (!state.stairSettings) state.stairSettings = {};

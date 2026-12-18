@@ -80,6 +80,20 @@ function updateOuterBoundarySettings(forceRebuild = false) {
     const badge = document.getElementById('outer-boundary-height-badge');
     if (badge) badge.textContent = `${h.toFixed(1)} ft`;
 
+    const gStyleEl = document.getElementById('ob-gate-style');
+    if (gStyleEl && gStyleEl.value) state.outerBoundary.gateStyle = gStyleEl.value;
+    else if (!state.outerBoundary.gateStyle) state.outerBoundary.gateStyle = 'steel_gate_royal_gold';
+
+    const gOpenEl = document.getElementById('ob-gate-open-type');
+    if (gOpenEl && gOpenEl.value) state.outerBoundary.gateOpenType = gOpenEl.value;
+    else if (!state.outerBoundary.gateOpenType) state.outerBoundary.gateOpenType = 'double_swing_inward';
+
+    const gHSlider = document.getElementById('ob-gate-height');
+    const gh = Math.max(4, Math.min(6, parseFloat(gHSlider ? gHSlider.value : state.outerBoundary.gateHeightFt) || Math.min(6, h)));
+    state.outerBoundary.gateHeightFt = gh;
+    const gBadge = document.getElementById('ob-gate-height-badge');
+    if (gBadge) gBadge.textContent = `${gh.toFixed(1)} ft`;
+
     if (typeof saveHistory === 'function') saveHistory();
     if (typeof calculateBoundary === 'function') calculateBoundary('reset_ground');
     if (typeof triggerActiveRenderers === 'function') triggerActiveRenderers();
@@ -96,11 +110,15 @@ function addOuterBoundaryDoor() {
     if (typeof switchView === 'function' && state.currentView !== '2d') {
         switchView('2d');
     }
+    const gStyle = (state.outerBoundary && state.outerBoundary.gateStyle) || 'steel_gate_royal_gold';
+    const dSel = document.getElementById('door-sub-type');
+    if (dSel) dSel.value = gStyle;
+    if (typeof onDoorSubTypeChange === 'function') onDoorSubTypeChange(gStyle);
     if (typeof setDrawMode === 'function') {
         setDrawMode('door');
     }
     if (typeof showToast === 'function') {
-        showToast('Click on any Outer Boundary wall in 2D to place an openable entry door!', 'info');
+        showToast('Click on any Outer Boundary wall in 2D to place the Steel Channel Gate!', 'info');
     }
 }
 
